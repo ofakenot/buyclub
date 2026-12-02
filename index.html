@@ -2819,13 +2819,14 @@ position: absolute; top: .65rem; left: .65rem;
 
     /* CAIXA 3D NEW LIFE */
     .modal-img-wrap.has-nl3d { display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 90% at 50% 20%, #ffffff 0%, #f3f4f7 70%, #e9ebef 100%); }
-    .nl3d { --split: 46.5%; --rx: 0deg; --ry: 0deg; position: relative; width: 88%; aspect-ratio: 1400 / 980; perspective: 1100px; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; outline: none; }
-    .nl3d-stage { position: absolute; inset: 0; perspective: 1100px; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .35s ease-out; }
+    .nl3d { --split: 46.5%; --rx: 0deg; --ry: 0deg; position: relative; width: 88%; aspect-ratio: 1400 / 980; isolation: isolate; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; outline: none; }
+    .nl3d-stage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; transition: transform .35s ease-out; }
+    .nl3d.is-tilt .nl3d-stage { transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry)); }
     /* sem preserve-3d: a caixa fica sempre na frente da bandeja (z-index), sem a bandeja atravessar a caixa ao guardar */
-    .nl3d-tray, .nl3d-box { position: absolute; top: 0; height: 100%; will-change: transform; }
+    .nl3d-tray, .nl3d-box { position: absolute; top: 0; height: 100%; will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
     /* fechada: só a caixa, girada em 3D; a bandeja fica escondida dentro */
-    .nl3d-tray { left: 0; width: var(--split); z-index: 1; transform-origin: 100% 60%; transform: translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.8); opacity: 0; }
-    .nl3d-box { left: var(--split); right: 0; z-index: 2; transform-origin: 0% 60%; transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.97); }
+    .nl3d-tray { left: 0; width: var(--split); z-index: 1; transform-origin: 100% 60%; transform: perspective(1100px) translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.8); opacity: 0; }
+    .nl3d-box { left: var(--split); right: 0; z-index: 2; transform-origin: 0% 60%; transform: perspective(1100px) translateX(-42%) translateZ(30px) rotateY(-14deg) scale(.97); }
     .nl3d-box img { animation: nl3dKnock 2.8s ease-in-out 1s infinite; }
     .nl3d-shadow { position: absolute; left: 6%; right: 4%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(15,23,42,.22), rgba(15,23,42,0)); filter: blur(4px); opacity: .45; transform: scaleX(.55) translateX(25%); transition: opacity 1.2s ease, transform 1.2s ease; }
     .nl3d-hint { position: absolute; left: 50%; bottom: -13%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .85rem; border-radius: 999px; background: rgba(17,24,39,.86); color: #fff; font-size: .72rem; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 20px rgba(15,23,42,.2); pointer-events: none; transition: opacity .3s ease; animation: nl3dHint 1.8s ease-in-out infinite; }
@@ -2843,53 +2844,55 @@ position: absolute; top: .65rem; left: .65rem;
     .nl3d.is-closing .nl3d-box img { animation: none; }
     .nl3d img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; filter: drop-shadow(0 18px 22px rgba(15,23,42,.16)); }
     @keyframes nl3dTrayOut {
-      0%   { transform: translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.8); opacity: 0; }
+      0%   { transform: perspective(1100px) translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.8); opacity: 0; }
       15%  { opacity: 1; }
-      55%  { transform: translateX(16%) translateZ(-30px) rotateY(14deg) scale(1.01); }
-      78%  { transform: translateX(-3%) translateZ(10px) rotateY(-4deg) scale(1); }
-      100% { transform: none; opacity: 1; }
+      55%  { transform: perspective(1100px) translateX(16%) translateZ(-30px) rotateY(14deg) scale(1.01); }
+      78%  { transform: perspective(1100px) translateX(-3%) translateZ(10px) rotateY(-4deg) scale(1); }
+      100% { transform: perspective(1100px) translateX(0%) translateZ(0px) rotateY(0deg) scale(1); opacity: 1; }
     }
     @keyframes nl3dBoxIn {
-      0%   { transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.97); }
-      12%  { transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.94); }
-      45%  { transform: translateX(-8%) rotateY(8deg) translateZ(20px) scale(1.01); }
-      100% { transform: none; }
+      0%   { transform: perspective(1100px) translateX(-42%) translateZ(30px) rotateY(-14deg) scale(.97); }
+      12%  { transform: perspective(1100px) translateX(-42%) translateZ(30px) rotateY(-14deg) scale(.94); }
+      45%  { transform: perspective(1100px) translateX(-8%) translateZ(20px) rotateY(8deg) scale(1.01); }
+      100% { transform: perspective(1100px) translateX(0%) translateZ(0px) rotateY(0deg) scale(1); }
     }
-    @keyframes nl3dTrayIn { 0% { transform: none; opacity: 1; } 90% { opacity: 1; } 100% { transform: translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.8); opacity: 0; } }
-    @keyframes nl3dBoxBack { 0% { transform: none; } 100% { transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.97); } }
+    @keyframes nl3dTrayIn { 0% { transform: perspective(1100px) translateX(0%) translateZ(0px) rotateY(0deg) scale(1); opacity: 1; } 90% { opacity: 1; } 100% { transform: perspective(1100px) translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.8); opacity: 0; } }
+    @keyframes nl3dBoxBack { 0% { transform: perspective(1100px) translateX(0%) translateZ(0px) rotateY(0deg) scale(1); } 100% { transform: perspective(1100px) translateX(-42%) translateZ(30px) rotateY(-14deg) scale(.97); } }
     @keyframes nl3dKnock { 0%, 70%, 100% { transform: none; } 76% { transform: rotateZ(-2deg) translateY(-2%); } 82% { transform: rotateZ(2deg) translateY(-1%); } 88% { transform: rotateZ(-1deg); } }
     @keyframes nl3dHint { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-4px); } }
     @keyframes nl3dFloat { 0%, 100% { transform: translateY(0) rotateZ(0); } 50% { transform: translateY(-2.2%) rotateZ(-.6deg); } }
     /* cards da vitrine: a bandeja sai e volta sozinha, devagar (ciclo de 11s) */
     .card-img-wrap.has-nl3d { display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 90% at 50% 20%, #ffffff 0%, #f6f7f9 70%, #eef0f3 100%); }
     .nl3d-auto { width: 90%; cursor: inherit; }
-    .nl3d-auto .nl3d-tray { animation: nl3dLoopTray 11s cubic-bezier(.45,0,.25,1) var(--nl3d-delay, 0s) infinite both; }
-    .nl3d-auto .nl3d-box { animation: nl3dLoopBox 11s cubic-bezier(.45,0,.25,1) var(--nl3d-delay, 0s) infinite both; }
-    .nl3d-auto .nl3d-shadow { transition: none; animation: nl3dLoopShadow 11s cubic-bezier(.45,0,.25,1) var(--nl3d-delay, 0s) infinite both; }
+    .nl3d-auto .nl3d-tray { animation: nl3dLoopTray 11s cubic-bezier(.45,0,.25,1) 0s infinite both; animation-delay: var(--nl3d-delay, 0s); }
+    .nl3d-auto .nl3d-box { animation: nl3dLoopBox 11s cubic-bezier(.45,0,.25,1) 0s infinite both; animation-delay: var(--nl3d-delay, 0s); }
+    .nl3d-auto .nl3d-shadow { transition: none; animation: nl3dLoopShadow 11s cubic-bezier(.45,0,.25,1) 0s infinite both; animation-delay: var(--nl3d-delay, 0s); }
     .nl3d-auto .nl3d-box img { animation: none; }
-    .nl3d-auto.is-paused .nl3d-tray, .nl3d-auto.is-paused .nl3d-box, .nl3d-auto.is-paused .nl3d-shadow { animation-play-state: paused; }
     @keyframes nl3dLoopTray {
-      0%, 12%  { transform: translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.74); opacity: 0; }
+      0%, 12%  { transform: perspective(1100px) translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.74); opacity: 0; }
       18%      { opacity: 0; }
       25%      { opacity: 1; }
-      27%      { transform: translateX(34%) translateZ(-90px) rotateY(-14deg) scale(.88); }
-      42%, 64% { transform: none; opacity: 1; }
-      74%      { opacity: 1; }
-      80%      { transform: translateX(34%) translateZ(-90px) rotateY(-14deg) scale(.88); }
-      83%      { opacity: 0; }
-      92%, 100% { transform: translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.74); opacity: 0; }
+      27%      { transform: perspective(1100px) translateX(34%) translateZ(-90px) rotateY(-14deg) scale(.88); }
+      42%, 64% { transform: perspective(1100px) translateX(0%) translateZ(0px) rotateY(0deg) scale(1); opacity: 1; }
+      71%      { opacity: 1; }
+      80%      { transform: perspective(1100px) translateX(34%) translateZ(-90px) rotateY(-14deg) scale(.88); }
+      78%      { opacity: 0; }
+      92%, 100% { transform: perspective(1100px) translateX(58%) translateZ(-160px) rotateY(-30deg) scale(.74); opacity: 0; }
     }
     @keyframes nl3dLoopBox {
-      0%, 12%   { transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.97); }
-      42%, 64%  { transform: none; }
-      92%, 100% { transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.97); }
+      0%, 12%   { transform: perspective(1100px) translateX(-42%) translateZ(30px) rotateY(-14deg) scale(.97); }
+      42%, 64%  { transform: perspective(1100px) translateX(0%) translateZ(0px) rotateY(0deg) scale(1); }
+      92%, 100% { transform: perspective(1100px) translateX(-42%) translateZ(30px) rotateY(-14deg) scale(.97); }
     }
     @keyframes nl3dLoopShadow {
       0%, 12%   { opacity: .45; transform: scaleX(.55) translateX(25%); }
       42%, 64%  { opacity: 1; transform: none; }
       92%, 100% { opacity: .45; transform: scaleX(.55) translateX(25%); }
     }
-    @media (prefers-reduced-motion: reduce) { .nl3d * { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
+    /* sem aspect-ratio (iOS antigo): altura pela proporção da foto */
+    @supports not (aspect-ratio: 1 / 1) { .nl3d { height: 0; padding-top: 70%; } }
+    /* iPhone: sombra por filtro em camada 3D pode sumir com a imagem no Safari */
+    @supports (-webkit-touch-callout: none) { .nl3d img { filter: none; } }
 </style>
 </head>
 <body>
@@ -4963,8 +4966,8 @@ function nl3dHtml(product, auto) {
   if (auto) return `<div class="nl3d nl3d-auto" style="--split:${NL3D_SPLIT[n]}%;--nl3d-delay:${auto.delay || 0}s" role="img" aria-label="${alt}">
     <div class="nl3d-stage">
       <div class="nl3d-shadow"></div>
-      <div class="nl3d-tray"><img src="images/newlife/3d/${n}-bandeja.webp" alt="" draggable="false" loading="lazy"></div>
-      <div class="nl3d-box"><img src="images/newlife/3d/${n}-caixa.webp" alt="" draggable="false" loading="lazy"></div>
+      <div class="nl3d-tray"><img src="images/newlife/3d/${n}-bandeja.webp" alt="" draggable="false"></div>
+      <div class="nl3d-box"><img src="images/newlife/3d/${n}-caixa.webp" alt="" draggable="false"></div>
     </div>
   </div>`;
   return `<div class="nl3d" style="--split:${NL3D_SPLIT[n]}%" role="button" tabindex="0" aria-pressed="false" aria-label="${alt}. ${hint}">
@@ -4984,9 +4987,7 @@ function nl3dToggle(el) {
   el.setAttribute('aria-pressed', String(open));
 }
 document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.nl3d:not(.nl3d-auto)'); if (el) nl3dToggle(el); });
-// Nos cards, a animação só roda enquanto o card está na tela (economiza bateria no celular).
-const nl3dObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(en => en.target.classList.toggle('is-paused', !en.isIntersecting)), { rootMargin: '80px' }) : null;
-function nl3dWatch(root) { if (nl3dObserver) root.querySelectorAll('.nl3d-auto').forEach(el => nl3dObserver.observe(el)); }
+function nl3dWatch() {}
 document.addEventListener('keydown', e => {
   const el = e.target.closest && e.target.closest('.nl3d:not(.nl3d-auto)');
   if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nl3dToggle(el); }
@@ -4995,6 +4996,7 @@ document.addEventListener('pointermove', e => {
   const el = e.target.closest && e.target.closest('.nl3d');
   if (!el || e.pointerType === 'touch') return;
   const r = el.getBoundingClientRect();
+  el.classList.add('is-tilt');
   el.style.setProperty('--ry', `${((e.clientX - r.left) / r.width - .5) * 14}deg`);
   el.style.setProperty('--rx', `${-((e.clientY - r.top) / r.height - .5) * 10}deg`);
 });
