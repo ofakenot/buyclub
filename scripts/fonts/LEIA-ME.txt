@@ -1,0 +1,3 @@
+Inter Display (subconjunto latino), por Rasmus Andersson.
+Licença SIL Open Font License 1.1: https://openfontlicense.org
+Usada só para gerar as imagens de prévia dos produtos (scripts/gerar-links-produtos.js).

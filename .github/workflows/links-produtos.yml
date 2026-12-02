@@ -1,0 +1,48 @@
+# Gera os links de compartilhamento dos produtos (p/<id>.html + imagem de prévia)
+# sempre que o catálogo (index.html) ou as imagens mudam no main.
+name: Links dos produtos
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'images/**'
+      - 'scripts/gerar-links-produtos.js'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: links-produtos
+  cancel-in-progress: true
+
+jobs:
+  gerar:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Instalar Playwright
+        run: |
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+      - name: Gerar links
+        run: node scripts/gerar-links-produtos.js
+      - name: Salvar no repositório
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A p
+          if git diff --cached --quiet; then echo "Nada mudou"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Atualiza links de compartilhamento dos produtos"
+          git push
+          # commits feitos pelo Actions nem sempre disparam o GitHub Pages: pede o build
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
