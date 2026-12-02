@@ -6781,7 +6781,14 @@ applyI18n(); renderCatBar(); renderProducts(); if (catsListEl) renderCatsView();
   const pickBtn = picker.querySelector('#shop-pick-btn');
   const pickPanel = picker.querySelector('#shop-pick-panel');
   function setPicker(open) { pickPanel.hidden = !open; pickBtn.setAttribute('aria-expanded', String(open)); }
-  pickBtn.addEventListener('click', () => setPicker(pickPanel.hidden));
+  // Escolher marca abre o menu lateral (hambúrguer) já na parte das marcas, em vez da lista embaixo do botão
+  pickBtn.addEventListener('click', () => {
+    setPicker(false);
+    openDrawer(menuDrawer);
+    const sec = menuDrawer && menuDrawer.querySelector('.shop-menu-section');
+    const sc = menuDrawer && menuDrawer.querySelector('.shop-drawer-scroll');
+    if (sec && sc) setTimeout(() => sc.scrollTo({ top: sc.scrollTop + sec.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4, behavior: 'smooth' }), 250);
+  });
   const sortSel = toolbar.querySelector('select');
   let sortMode = 'featured';
   sortSel.addEventListener('change', () => { sortMode = sortSel.value; renderProducts(); });
