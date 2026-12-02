@@ -2816,35 +2816,47 @@ position: absolute; top: .65rem; left: .65rem;
 
     /* CAIXA 3D NEW LIFE */
     .modal-img-wrap.has-nl3d { display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 90% at 50% 20%, #ffffff 0%, #f3f4f7 70%, #e9ebef 100%); }
-    .nl3d { --split: 46.5%; --rx: 0deg; --ry: 0deg; position: relative; width: 88%; aspect-ratio: 1400 / 980; perspective: 1100px; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
+    .nl3d { --split: 46.5%; --rx: 0deg; --ry: 0deg; position: relative; width: 88%; aspect-ratio: 1400 / 980; perspective: 1100px; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; outline: none; }
     .nl3d-stage { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .35s ease-out; }
     .nl3d-tray, .nl3d-box { position: absolute; top: 0; height: 100%; transform-style: preserve-3d; will-change: transform; }
-    .nl3d-tray { left: 0; width: var(--split); z-index: 1; transform-origin: 100% 60%; animation: nl3dTrayOut 1.9s cubic-bezier(.22,.9,.24,1.08) .25s both; }
-    .nl3d-box { left: var(--split); right: 0; z-index: 2; transform-origin: 0% 60%; animation: nl3dBoxIn 1.9s cubic-bezier(.22,.9,.24,1) .05s both; }
-    .nl3d-shadow { position: absolute; left: 6%; right: 4%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(15,23,42,.22), rgba(15,23,42,0)); filter: blur(4px); animation: nl3dShadow 1.9s ease .05s both; }
-    .nl3d.is-replay .nl3d-tray { animation-name: nl3dTrayOut2; }
-    .nl3d.is-replay .nl3d-box { animation-name: nl3dBoxIn2; }
-    .nl3d.is-replay .nl3d-shadow { animation-name: nl3dShadow2; }
+    /* fechada: só a caixa, girada em 3D; a bandeja fica escondida dentro */
+    .nl3d-tray { left: 0; width: var(--split); z-index: 1; transform-origin: 100% 60%; transform: translateX(92%) translateZ(-160px) rotateY(-38deg) scale(.82); opacity: 0; }
+    .nl3d-box { left: var(--split); right: 0; z-index: 2; transform-origin: 0% 60%; transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.97); }
+    .nl3d-box img { animation: nl3dKnock 2.8s ease-in-out 1s infinite; }
+    .nl3d-shadow { position: absolute; left: 6%; right: 4%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(15,23,42,.22), rgba(15,23,42,0)); filter: blur(4px); opacity: .45; transform: scaleX(.55) translateX(25%); transition: opacity 1.2s ease, transform 1.2s ease; }
+    .nl3d-hint { position: absolute; left: 50%; bottom: -13%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .85rem; border-radius: 999px; background: rgba(17,24,39,.86); color: #fff; font-size: .72rem; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 20px rgba(15,23,42,.2); pointer-events: none; transition: opacity .3s ease; animation: nl3dHint 1.8s ease-in-out infinite; }
+    .nl3d-hint svg { width: 14px; height: 14px; }
+    /* aberta: a bandeja sai de dentro da caixa */
+    .nl3d.is-open .nl3d-tray { animation: nl3dTrayOut 1.9s cubic-bezier(.22,.9,.24,1.08) .1s both; }
+    .nl3d.is-open .nl3d-box { animation: nl3dBoxIn 1.9s cubic-bezier(.22,.9,.24,1) both; }
+    .nl3d.is-open .nl3d-box img { animation: none; }
+    .nl3d.is-open .nl3d-tray img { animation: nl3dFloat 4.5s ease-in-out 2.2s infinite; }
+    .nl3d.is-open .nl3d-shadow { opacity: 1; transform: none; }
+    .nl3d.is-open .nl3d-hint { opacity: 0; }
+    /* fechando de novo (segundo toque) */
+    .nl3d.is-closing .nl3d-tray { animation: nl3dTrayIn 1.1s cubic-bezier(.5,0,.6,1) both; }
+    .nl3d.is-closing .nl3d-box { animation: nl3dBoxBack 1.1s cubic-bezier(.5,0,.4,1) both; }
+    .nl3d.is-closing .nl3d-box img { animation: none; }
     .nl3d img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; filter: drop-shadow(0 18px 22px rgba(15,23,42,.16)); }
-    .nl3d-tray img { animation: nl3dFloat 4.5s ease-in-out 2.4s infinite; }
     @keyframes nl3dTrayOut {
       0%   { transform: translateX(92%) translateZ(-160px) rotateY(-38deg) scale(.82); opacity: 0; }
-      18%  { opacity: 1; }
+      15%  { opacity: 1; }
       55%  { transform: translateX(16%) translateZ(-30px) rotateY(14deg) scale(1.01); }
       78%  { transform: translateX(-3%) translateZ(10px) rotateY(-4deg) scale(1); }
       100% { transform: none; opacity: 1; }
     }
     @keyframes nl3dBoxIn {
-      0%   { transform: translateX(-42%) rotateY(-22deg) translateZ(40px) scale(.96); }
+      0%   { transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.97); }
+      12%  { transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.94); }
       45%  { transform: translateX(-8%) rotateY(8deg) translateZ(20px) scale(1.01); }
       100% { transform: none; }
     }
-    @keyframes nl3dShadow { 0% { opacity: .4; transform: scaleX(.55) translateX(25%); } 100% { opacity: 1; transform: none; } }
-    @keyframes nl3dTrayOut2 { 0% { transform: translateX(92%) translateZ(-160px) rotateY(-38deg) scale(.82); opacity: 0; } 18% { opacity: 1; } 55% { transform: translateX(16%) translateZ(-30px) rotateY(14deg) scale(1.01); } 78% { transform: translateX(-3%) translateZ(10px) rotateY(-4deg) scale(1); } 100% { transform: none; opacity: 1; } }
-    @keyframes nl3dBoxIn2 { 0% { transform: translateX(-42%) rotateY(-22deg) translateZ(40px) scale(.96); } 45% { transform: translateX(-8%) rotateY(8deg) translateZ(20px) scale(1.01); } 100% { transform: none; } }
-    @keyframes nl3dShadow2 { 0% { opacity: .4; transform: scaleX(.55) translateX(25%); } 100% { opacity: 1; transform: none; } }
+    @keyframes nl3dTrayIn { 0% { transform: none; opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(92%) translateZ(-160px) rotateY(-38deg) scale(.82); opacity: 0; } }
+    @keyframes nl3dBoxBack { 0% { transform: none; } 100% { transform: translateX(-42%) rotateY(-14deg) translateZ(30px) scale(.97); } }
+    @keyframes nl3dKnock { 0%, 70%, 100% { transform: none; } 76% { transform: rotateZ(-2deg) translateY(-2%); } 82% { transform: rotateZ(2deg) translateY(-1%); } 88% { transform: rotateZ(-1deg); } }
+    @keyframes nl3dHint { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-4px); } }
     @keyframes nl3dFloat { 0%, 100% { transform: translateY(0) rotateZ(0); } 50% { transform: translateY(-2.2%) rotateZ(-.6deg); } }
-    @media (prefers-reduced-motion: reduce) { .nl3d *, .nl3d.is-replay * { animation: none !important; } }
+    @media (prefers-reduced-motion: reduce) { .nl3d * { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
 </style>
 </head>
 <body>
@@ -4914,18 +4926,28 @@ function nl3dHtml(product) {
   const m = /^images\/newlife\/([\w-]+)\.png$/.exec(src);
   if (!m || !NL3D_SPLIT[m[1]]) return '';
   const n = m[1], alt = String(product.name || '').replace(/"/g, '&quot;');
-  return `<div class="nl3d" style="--split:${NL3D_SPLIT[n]}%" role="img" aria-label="${alt}">
+  const hint = ({ pt: 'Toque na caixa para abrir', en: 'Tap the box to open', es: 'Toca la caja para abrir' })[currentLang] || 'Toque na caixa para abrir';
+  return `<div class="nl3d" style="--split:${NL3D_SPLIT[n]}%" role="button" tabindex="0" aria-pressed="false" aria-label="${alt}. ${hint}">
     <div class="nl3d-stage">
       <div class="nl3d-shadow"></div>
       <div class="nl3d-tray"><img src="images/newlife/3d/${n}-bandeja.webp" alt="" draggable="false"></div>
       <div class="nl3d-box"><img src="images/newlife/3d/${n}-caixa.webp" alt="" draggable="false"></div>
     </div>
+    <span class="nl3d-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 9a2 2 0 0 1 4 0v3"/><path d="M17 11a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L4.5 14a2 2 0 0 1 3.4-2L9 13.5"/></svg>${hint}</span>
   </div>`;
 }
-function nl3dReplay(el) {
-  el.classList.remove('is-replay'); void el.offsetWidth; el.classList.add('is-replay');
+// Toque na caixa: abre (a bandeja sai). Outro toque: guarda de volta.
+function nl3dToggle(el) {
+  const open = !el.classList.contains('is-open');
+  el.classList.toggle('is-open', open);
+  el.classList.toggle('is-closing', !open);
+  el.setAttribute('aria-pressed', String(open));
 }
-document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.nl3d'); if (el) nl3dReplay(el); });
+document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.nl3d'); if (el) nl3dToggle(el); });
+document.addEventListener('keydown', e => {
+  const el = e.target.closest && e.target.closest('.nl3d');
+  if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nl3dToggle(el); }
+});
 document.addEventListener('pointermove', e => {
   const el = e.target.closest && e.target.closest('.nl3d');
   if (!el || e.pointerType === 'touch') return;
