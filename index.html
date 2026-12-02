@@ -5582,7 +5582,10 @@ function shareButtonHtml(cls, withLabel = false) {
   const label = shareText('share');
   return `<button class="${cls}" type="button" aria-label="${label}" title="${label}">${icon}${withLabel ? `<span>${label}</span>` : ''}</button>`;
 }
+// No site publicado usa o link curto /p/ID: ele tem a prévia com foto e preço do produto (WhatsApp, Instagram)
+// e abre o produto direto. As páginas p/ID.html são geradas por scripts/gerar-links-produtos.js.
 function productShareUrl(product) {
+  if (/^https?:$/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname)) return `${location.origin}/p/${product.id}`;
   const url = new URL(location.href);
   url.search = '';
   url.hash = '';

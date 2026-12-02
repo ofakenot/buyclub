@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Buy Club</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+// /p/123 de um produto novo (antes do link ser gerado) abre o produto; qualquer outro endereço volta ao início
+(function () {
+  var m = location.pathname.match(/^\/p\/(\d+)/);
+  location.replace(m ? '/?produto=' + m[1] : '/');
+})();
+</script>
+</head><body style="font-family:sans-serif;text-align:center;padding:40px"><a href="/">Abrir a Buy Club</a></body></html>
