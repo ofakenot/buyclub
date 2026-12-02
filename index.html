@@ -2651,7 +2651,17 @@ position: absolute; top: .65rem; left: .65rem;
       .pdp-related-grid::-webkit-scrollbar { display: none; }
       .pdp-rel { flex: 0 0 44%; scroll-snap-align: start; }
     }
-  </style>
+  
+.bc-share-sheet{position:fixed;inset:0;z-index:100000;background:rgba(10,12,16,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.bc-share-box{background:#fff;color:#111;width:100%;max-width:420px;border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.3);padding:18px;font-family:inherit}
+.bc-share-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:16px}
+.bc-share-x{border:0;background:#f1f2f4;color:#333;width:32px;height:32px;border-radius:50%;font-size:20px;line-height:1;cursor:pointer}
+.bc-share-preview{white-space:pre-wrap;word-break:break-word;font:13px/1.45 inherit;font-family:inherit;background:#f6f7f9;border-radius:12px;padding:12px;margin:0 0 14px;max-height:42vh;overflow:auto}
+.bc-share-actions{display:flex;gap:10px}
+.bc-share-actions>*{flex:1;display:flex;align-items:center;justify-content:center;height:46px;border-radius:12px;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer;font-family:inherit}
+.bc-share-wa{background:#25d366;color:#fff;border:0}
+.bc-share-copy{background:#fff;color:#111;border:1px solid #d9dce1}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.35.0" integrity="sha384-E9ylNAzqPaRpswEL31OsE9uwKhnOstW021FIU+Op/W4E34+8Qfa5plvJxxjw38YQ" crossorigin="anonymous"></script>
 <style id="checkout-apple">
 /* ===== CHECKOUT estilo Apple: fundo cinza claro, cartões brancos, tipografia do sistema, botão azul em pílula ===== */
@@ -5632,11 +5642,62 @@ function productShareMessage(product, url) {
     'Dúvidas? Me chama no privado. 🤝'
   ].join('\n');
 }
+function isMobileDevice() {
+  if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') return navigator.userAgentData.mobile;
+  const ua = navigator.userAgent || '';
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+async function copyShareMessage(message) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(message); return true; }
+  } catch (e) { /* tenta o método antigo abaixo */ }
+  return copyTextFallback(message);
+}
+function openShareSheet(product, message) {
+  const old = document.getElementById('bcShareSheet');
+  if (old) old.remove();
+  const L = ({
+    pt: { title: 'Compartilhar produto', wa: 'Enviar no WhatsApp', copy: 'Copiar mensagem', close: 'Fechar' },
+    en: { title: 'Share product', wa: 'Send on WhatsApp', copy: 'Copy message', close: 'Close' },
+    es: { title: 'Compartir producto', wa: 'Enviar por WhatsApp', copy: 'Copiar mensaje', close: 'Cerrar' }
+  })[currentLang] || {};
+  const T = Object.assign({ title: 'Compartilhar produto', wa: 'Enviar no WhatsApp', copy: 'Copiar mensagem', close: 'Fechar' }, L);
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const wrap = document.createElement('div');
+  wrap.id = 'bcShareSheet';
+  wrap.className = 'bc-share-sheet';
+  wrap.innerHTML = `<div class="bc-share-box" role="dialog" aria-modal="true" aria-label="${esc(T.title)}">
+    <div class="bc-share-head"><strong>${esc(T.title)}</strong><button type="button" class="bc-share-x" aria-label="${esc(T.close)}">&times;</button></div>
+    <pre class="bc-share-preview">${esc(message)}</pre>
+    <div class="bc-share-actions">
+      <a class="bc-share-wa" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer">${esc(T.wa)}</a>
+      <button type="button" class="bc-share-copy">${esc(T.copy)}</button>
+    </div>
+  </div>`;
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+  wrap.querySelector('.bc-share-x').addEventListener('click', close);
+  wrap.querySelector('.bc-share-wa').addEventListener('click', () => setTimeout(close, 300));
+  wrap.querySelector('.bc-share-copy').addEventListener('click', async () => {
+    if (await copyShareMessage(message)) { showCartToast(shareText('copied')); close(); }
+    else window.prompt(shareText('copy'), productShareUrl(product));
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(wrap);
+  wrap.querySelector('.bc-share-wa').focus();
+}
 async function shareProduct(product) {
   if (!product) return;
   const url = productShareUrl(product);
   const title = `${product.name} | Buy Club`;
   const message = productShareMessage(product, url);
+  if (!isMobileDevice()) {
+    // No computador: copia a mensagem pronta (com o link) para colar no WhatsApp ou onde quiser.
+    if (await copyShareMessage(message)) showCartToast(shareText('copied'));
+    else openShareSheet(product, message);
+    return;
+  }
   if (navigator.share) {
     // O link vai dentro do texto (e não em "url") para o WhatsApp mostrar a mensagem inteira e a prévia com foto.
     try { await navigator.share({ title, text: message }); return; }
