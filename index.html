@@ -5642,11 +5642,6 @@ function productShareMessage(product, url) {
     'Dúvidas? Me chama no privado. 🤝'
   ].join('\n');
 }
-function isMobileDevice() {
-  if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') return navigator.userAgentData.mobile;
-  const ua = navigator.userAgent || '';
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-}
 async function copyShareMessage(message) {
   try {
     if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(message); return true; }
@@ -5689,25 +5684,10 @@ function openShareSheet(product, message) {
 }
 async function shareProduct(product) {
   if (!product) return;
-  const url = productShareUrl(product);
-  const title = `${product.name} | Buy Club`;
-  const message = productShareMessage(product, url);
-  if (!isMobileDevice()) {
-    // No computador: copia a mensagem pronta (com o link) para colar no WhatsApp ou onde quiser.
-    if (await copyShareMessage(message)) showCartToast(shareText('copied'));
-    else openShareSheet(product, message);
-    return;
-  }
-  if (navigator.share) {
-    // O link vai dentro do texto (e não em "url") para o WhatsApp mostrar a mensagem inteira e a prévia com foto.
-    try { await navigator.share({ title, text: message }); return; }
-    catch (e) { if (e && e.name === 'AbortError') return; }
-  }
-  try {
-    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(message); showCartToast(shareText('copied')); return; }
-  } catch (e) { /* tenta o método antigo abaixo */ }
-  if (copyTextFallback(message)) showCartToast(shareText('copied'));
-  else window.prompt(shareText('copy'), url);
+  // Computador e celular: copia a mensagem pronta (com o link) para colar no WhatsApp ou onde quiser.
+  const message = productShareMessage(product, productShareUrl(product));
+  if (await copyShareMessage(message)) showCartToast(shareText('copied'));
+  else openShareSheet(product, message);
 }
 function getSharedProductId() {
   let raw = null;
