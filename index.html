@@ -2590,11 +2590,14 @@ position: absolute; top: .65rem; left: .65rem;
     .shop-policy-date { color: var(--muted); font-size: .7rem; }
     @media (max-width: 620px) { .shop-policy { padding: 0; align-items: flex-end; } .shop-policy-box { max-height: 92dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; } }
 
-    .shop-secure { display: flex; align-items: flex-start; gap: .65rem; padding: .8rem .9rem; border: 1px solid rgba(22,163,74,.28); border-radius: .85rem; background: rgba(22,163,74,.07); color: var(--muted-dark); font-size: .74rem; line-height: 1.45; text-align: left; }
-    .shop-secure svg { width: 20px; height: 20px; flex: 0 0 auto; margin-top: .05rem; fill: none; stroke: #15803d; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-    .shop-secure strong { display: block; color: var(--text); font-size: .78rem; }
-    .shop-secure-list { display: flex; flex-wrap: wrap; gap: .3rem .8rem; margin-top: .3rem; }
-    .shop-secure-list span { display: inline-flex; align-items: center; gap: .25rem; font-size: .68rem; font-weight: 600; color: #15803d; }
+    /* card de pagamento seguro: neutro, sem verde */
+    .shop-secure { display: flex; align-items: flex-start; gap: .75rem; padding: .95rem 1rem; border: 1px solid rgba(15,23,42,.1); border-radius: 1rem; background: linear-gradient(180deg, #ffffff 0%, #f7f8fa 100%); box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.05); color: #5b6474; font-size: .74rem; line-height: 1.5; text-align: left; }
+    .shop-secure > svg { width: 34px; height: 34px; flex: 0 0 auto; margin-top: 0; padding: 8px; border-radius: 10px; background: #0f172a; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .shop-secure strong { display: block; color: #0f172a; font-size: .8rem; font-weight: 700; letter-spacing: -.005em; margin-bottom: .1rem; }
+    .shop-secure-list { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
+    .shop-secure-list span { display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .55rem; border-radius: 999px; background: #f1f3f6; border: 1px solid rgba(15,23,42,.06); font-size: .66rem; font-weight: 600; color: #334155; }
+    .shop-secure-list span svg { fill: none; stroke: #334155; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .shop-secure .shop-pay-icons { margin-top: .7rem; padding-top: .7rem; border-top: 1px solid rgba(15,23,42,.07); }
     .pdp-info .shop-secure { margin: 0 0 1rem; }
     .shop-pay-icons { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
     .shop-pay-icons img { display: block; width: 38px; height: 24px; border-radius: 4px; box-shadow: 0 0 0 1px rgba(15,23,42,.08); background: #fff; }
