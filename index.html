@@ -5693,10 +5693,9 @@ async function shareProduct(product) {
   const title = `${product.name} | Buy Club`;
   const message = productShareMessage(product, url);
   if (!isMobileDevice()) {
-    // No computador: abre o WhatsApp já com a mensagem e o link preenchidos (e deixa copiada também).
-    copyShareMessage(message);
-    const win = window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
-    if (win) { try { win.opener = null; } catch (e) {} } else openShareSheet(product, message);
+    // No computador: copia a mensagem pronta (com o link) para colar no WhatsApp ou onde quiser.
+    if (await copyShareMessage(message)) showCartToast(shareText('copied'));
+    else openShareSheet(product, message);
     return;
   }
   if (navigator.share) {
