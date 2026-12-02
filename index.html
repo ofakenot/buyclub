@@ -5572,9 +5572,9 @@ function renderCatsView(){
 
 /* COMPARTILHAR PRODUTO: link ?produto=ID abre direto no produto */
 const SHARE_TXT = {
-  pt: { share: 'Compartilhar', copied: 'Link do produto copiado', copy: 'Copie o link do produto:' },
-  en: { share: 'Share', copied: 'Product link copied', copy: 'Copy the product link:' },
-  es: { share: 'Compartir', copied: 'Enlace del producto copiado', copy: 'Copie el enlace del producto:' }
+  pt: { share: 'Compartilhar', copied: 'Mensagem com o link copiada', copy: 'Copie o link do produto:' },
+  en: { share: 'Share', copied: 'Message with link copied', copy: 'Copy the product link:' },
+  es: { share: 'Compartir', copied: 'Mensaje con el enlace copiado', copy: 'Copie el enlace del producto:' }
 };
 function shareText(key) { return (SHARE_TXT[currentLang] || SHARE_TXT.pt)[key]; }
 function shareButtonHtml(cls, withLabel = false) {
@@ -5605,18 +5605,47 @@ function copyTextFallback(text) {
   area.remove();
   return ok;
 }
+// Mensagem pronta para WhatsApp: nome, marca, preço, vantagens e o link (que gera a prévia com foto).
+function productShareMessage(product, url) {
+  const brand = String(product.badge || '').trim();
+  const name = String(product.name || '').trim();
+  const showBrand = brand && !name.toLowerCase().includes(brand.toLowerCase());
+  const price = getCartPriceValue(product, 'varejo');
+  const priceLine = typeof price === 'number'
+    ? `*R$ ${price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}* no Pix ou em até *12x no cartão*, com pagamento 100% protegido.`
+    : 'Valor sob consulta. Me chama no privado que eu te passo as condições.';
+  return [
+    `*${name}*${showBrand ? ` · ${brand}` : ''}`,
+    'Produto original e lacrado, separado para envio imediato.',
+    '',
+    priceLine,
+    '',
+    '🔒 Checkout seguro',
+    '💳 Até 12x no cartão',
+    '🚚 Envio imediato para todo o Brasil',
+    '',
+    'Escolha o que quer, parcele do seu jeito e receba sem complicação.',
+    '',
+    '👉 Toque no link e garanta o seu antes que o estoque acabe:',
+    url,
+    '',
+    'Dúvidas? Me chama no privado. 🤝'
+  ].join('\n');
+}
 async function shareProduct(product) {
   if (!product) return;
   const url = productShareUrl(product);
   const title = `${product.name} | Buy Club`;
+  const message = productShareMessage(product, url);
   if (navigator.share) {
-    try { await navigator.share({ title, text: product.name, url }); return; }
+    // O link vai dentro do texto (e não em "url") para o WhatsApp mostrar a mensagem inteira e a prévia com foto.
+    try { await navigator.share({ title, text: message }); return; }
     catch (e) { if (e && e.name === 'AbortError') return; }
   }
   try {
-    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(url); showCartToast(shareText('copied')); return; }
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(message); showCartToast(shareText('copied')); return; }
   } catch (e) { /* tenta o método antigo abaixo */ }
-  if (copyTextFallback(url)) showCartToast(shareText('copied'));
+  if (copyTextFallback(message)) showCartToast(shareText('copied'));
   else window.prompt(shareText('copy'), url);
 }
 function getSharedProductId() {
