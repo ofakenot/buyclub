@@ -5692,8 +5692,13 @@ async function shareProduct(product) {
   const url = productShareUrl(product);
   const title = `${product.name} | Buy Club`;
   const message = productShareMessage(product, url);
-  // No computador o menu de compartilhar do Windows/Mac é confuso: abre o nosso menu (WhatsApp ou copiar).
-  if (!isMobileDevice()) { openShareSheet(product, message); return; }
+  if (!isMobileDevice()) {
+    // No computador: abre o WhatsApp já com a mensagem e o link preenchidos (e deixa copiada também).
+    copyShareMessage(message);
+    const win = window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
+    if (win) { try { win.opener = null; } catch (e) {} } else openShareSheet(product, message);
+    return;
+  }
   if (navigator.share) {
     // O link vai dentro do texto (e não em "url") para o WhatsApp mostrar a mensagem inteira e a prévia com foto.
     try { await navigator.share({ title, text: message }); return; }
