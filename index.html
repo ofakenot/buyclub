@@ -2813,6 +2813,38 @@ position: absolute; top: .65rem; left: .65rem;
 @keyframes coPop { 0% { transform: scale(1); } 50% { transform: scale(1.25); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { #checkout-modal .co-step, #checkout-modal .co-step .co-section > *, #checkout-modal .co-shake { animation: none !important; } }
 @media (min-width: 900px) { #checkout-modal .co-steps { margin-bottom: 1.4rem; } }
+
+    /* CAIXA 3D NEW LIFE */
+    .modal-img-wrap.has-nl3d { display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 90% at 50% 20%, #ffffff 0%, #f3f4f7 70%, #e9ebef 100%); }
+    .nl3d { --split: 46.5%; --rx: 0deg; --ry: 0deg; position: relative; width: 88%; aspect-ratio: 1400 / 980; perspective: 1100px; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
+    .nl3d-stage { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .35s ease-out; }
+    .nl3d-tray, .nl3d-box { position: absolute; top: 0; height: 100%; transform-style: preserve-3d; will-change: transform; }
+    .nl3d-tray { left: 0; width: var(--split); z-index: 1; transform-origin: 100% 60%; animation: nl3dTrayOut 1.9s cubic-bezier(.22,.9,.24,1.08) .25s both; }
+    .nl3d-box { left: var(--split); right: 0; z-index: 2; transform-origin: 0% 60%; animation: nl3dBoxIn 1.9s cubic-bezier(.22,.9,.24,1) .05s both; }
+    .nl3d-shadow { position: absolute; left: 6%; right: 4%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(15,23,42,.22), rgba(15,23,42,0)); filter: blur(4px); animation: nl3dShadow 1.9s ease .05s both; }
+    .nl3d.is-replay .nl3d-tray { animation-name: nl3dTrayOut2; }
+    .nl3d.is-replay .nl3d-box { animation-name: nl3dBoxIn2; }
+    .nl3d.is-replay .nl3d-shadow { animation-name: nl3dShadow2; }
+    .nl3d img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; filter: drop-shadow(0 18px 22px rgba(15,23,42,.16)); }
+    .nl3d-tray img { animation: nl3dFloat 4.5s ease-in-out 2.4s infinite; }
+    @keyframes nl3dTrayOut {
+      0%   { transform: translateX(92%) translateZ(-160px) rotateY(-38deg) scale(.82); opacity: 0; }
+      18%  { opacity: 1; }
+      55%  { transform: translateX(16%) translateZ(-30px) rotateY(14deg) scale(1.01); }
+      78%  { transform: translateX(-3%) translateZ(10px) rotateY(-4deg) scale(1); }
+      100% { transform: none; opacity: 1; }
+    }
+    @keyframes nl3dBoxIn {
+      0%   { transform: translateX(-42%) rotateY(-22deg) translateZ(40px) scale(.96); }
+      45%  { transform: translateX(-8%) rotateY(8deg) translateZ(20px) scale(1.01); }
+      100% { transform: none; }
+    }
+    @keyframes nl3dShadow { 0% { opacity: .4; transform: scaleX(.55) translateX(25%); } 100% { opacity: 1; transform: none; } }
+    @keyframes nl3dTrayOut2 { 0% { transform: translateX(92%) translateZ(-160px) rotateY(-38deg) scale(.82); opacity: 0; } 18% { opacity: 1; } 55% { transform: translateX(16%) translateZ(-30px) rotateY(14deg) scale(1.01); } 78% { transform: translateX(-3%) translateZ(10px) rotateY(-4deg) scale(1); } 100% { transform: none; opacity: 1; } }
+    @keyframes nl3dBoxIn2 { 0% { transform: translateX(-42%) rotateY(-22deg) translateZ(40px) scale(.96); } 45% { transform: translateX(-8%) rotateY(8deg) translateZ(20px) scale(1.01); } 100% { transform: none; } }
+    @keyframes nl3dShadow2 { 0% { opacity: .4; transform: scaleX(.55) translateX(25%); } 100% { opacity: 1; transform: none; } }
+    @keyframes nl3dFloat { 0%, 100% { transform: translateY(0) rotateZ(0); } 50% { transform: translateY(-2.2%) rotateZ(-.6deg); } }
+    @media (prefers-reduced-motion: reduce) { .nl3d *, .nl3d.is-replay * { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -4874,6 +4906,38 @@ function getCheckoutPriceLabel(product, type) {
 }
 
 /* SLIDER LIMPO */
+/* CAIXA 3D NEW LIFE: no card aberto, a bandeja com as ampolas sai de dentro da caixa.
+   Camadas geradas por scripts/separar-caixa-3d.py (números = onde a foto é cortada, em %). */
+const NL3D_SPLIT = {"cbl514": 46.36, "cjc": 46.36, "ghkcu": 46.29, "glow": 46.5, "klow": 46.29, "mots-c": 46.36, "reta120mg": 46.5, "retatrutide60mg": 46.5, "selank": 46.21, "semax": 46.29, "tesamorelin": 46.29, "tirzepatida60mg": 46.64, "tirzepatide120mg": 46.43};
+function nl3dHtml(product) {
+  const src = product && product.images && product.images.length === 1 ? product.images[0] : '';
+  const m = /^images\/newlife\/([\w-]+)\.png$/.exec(src);
+  if (!m || !NL3D_SPLIT[m[1]]) return '';
+  const n = m[1], alt = String(product.name || '').replace(/"/g, '&quot;');
+  return `<div class="nl3d" style="--split:${NL3D_SPLIT[n]}%" role="img" aria-label="${alt}">
+    <div class="nl3d-stage">
+      <div class="nl3d-shadow"></div>
+      <div class="nl3d-tray"><img src="images/newlife/3d/${n}-bandeja.webp" alt="" draggable="false"></div>
+      <div class="nl3d-box"><img src="images/newlife/3d/${n}-caixa.webp" alt="" draggable="false"></div>
+    </div>
+  </div>`;
+}
+function nl3dReplay(el) {
+  el.classList.remove('is-replay'); void el.offsetWidth; el.classList.add('is-replay');
+}
+document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.nl3d'); if (el) nl3dReplay(el); });
+document.addEventListener('pointermove', e => {
+  const el = e.target.closest && e.target.closest('.nl3d');
+  if (!el || e.pointerType === 'touch') return;
+  const r = el.getBoundingClientRect();
+  el.style.setProperty('--ry', `${((e.clientX - r.left) / r.width - .5) * 14}deg`);
+  el.style.setProperty('--rx', `${-((e.clientY - r.top) / r.height - .5) * 10}deg`);
+});
+document.addEventListener('pointerout', e => {
+  const el = e.target.closest && e.target.closest('.nl3d');
+  if (el && !el.contains(e.relatedTarget)) { el.style.setProperty('--ry', '0deg'); el.style.setProperty('--rx', '0deg'); }
+});
+
 function slider(images, plainName){
   if(!images||!images.length) return '';
   return `
@@ -5753,8 +5817,8 @@ function updateModalUI() {
   const hasWholesale = selectedProduct.id !== 203 || wholesaleConsult5 || wholesaleConsult10;
 
   modalBody.innerHTML = `
-    <div class="modal-img-wrap">
-      ${slider(selectedProduct.images, selectedProduct.name)}
+    <div class="modal-img-wrap${nl3dHtml(selectedProduct) ? ' has-nl3d' : ''}">
+      ${nl3dHtml(selectedProduct) || slider(selectedProduct.images, selectedProduct.name)}
     </div>
     <span class="modal-badge">${formatBrandLabel(selectedProduct.badge)}</span>
     <h2 class="modal-name">${selectedProduct.nameHtml}</h2>
