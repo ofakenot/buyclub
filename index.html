@@ -2471,6 +2471,14 @@ position: absolute; top: .65rem; left: .65rem;
     .shop-pick-btn > * { position: relative; }
     .shop-pick-btn .shop-pick-current { background: rgba(17,24,39,.08) !important; color: #111827; box-shadow: inset 0 0 0 1px rgba(17,24,39,.06); }
     .shop-pick-btn:hover { background: linear-gradient(180deg, rgba(242,243,245,.95) 0%, rgba(222,225,230,.8) 100%) !important; }
+    /* chamativo sem mudar a cor: reflexo de luz passando + seta pulando + leve respiração */
+    .shop-pick-btn::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 45%; background: linear-gradient(105deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.85) 50%, rgba(255,255,255,0) 100%); transform: skewX(-20deg); pointer-events: none; animation: bcPickShine 3.2s ease-in-out infinite; }
+    @keyframes bcPickShine { 0%, 55% { left: -60%; } 85%, 100% { left: 130%; } }
+    .shop-pick-btn[aria-expanded="false"] .shop-pick-chev { animation: bcPickNudge 1.6s ease-in-out infinite; }
+    @keyframes bcPickNudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+    .shop-pick-btn[aria-expanded="false"] { animation: bcPickBreath 3.2s ease-in-out infinite; }
+    @keyframes bcPickBreath { 0%, 100% { box-shadow: 0 10px 28px rgba(15,23,42,.12), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(15,23,42,.06), 0 0 0 0 rgba(148,163,184,.0); } 50% { box-shadow: 0 12px 32px rgba(15,23,42,.16), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(15,23,42,.06), 0 0 0 6px rgba(148,163,184,.22); } }
+    @media (prefers-reduced-motion: reduce) { .shop-pick-btn::after, .shop-pick-btn .shop-pick-chev, .shop-pick-btn { animation: none !important; } }
     .shop-pick-panel { margin-top: .8rem; padding: .8rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-card); box-shadow: 0 14px 30px rgba(15,23,42,.08); animation: slideUp .3s cubic-bezier(.16,1,.3,1); }
     .shop-pick-panel[hidden] { display: none; }
     .shop-pick-panel .shop-brand-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
