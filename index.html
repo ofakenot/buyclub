@@ -352,6 +352,8 @@ position: absolute; top: .65rem; left: .65rem;
     .price-promo { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .2rem; }
     .price-promo-tag { font-size: .58rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: #c8102e; border-radius: 999px; padding: .2rem .5rem; line-height: 1.2; }
     .price-promo-old { font-size: .7rem; font-weight: 700; color: var(--muted); }
+    .price-promo-old b { color: #c8102e; font-weight: 800; }
+    .card-promo-ribbon { position: absolute; left: 50%; bottom: .75rem; transform: translateX(-50%); z-index: 3; width: max-content; max-width: calc(100% - 1rem); text-align: center; line-height: 1.25; font-size: clamp(.5rem, 2.2vw, .66rem); font-weight: 800; letter-spacing: .03em; text-transform: uppercase; color: #fff; background: #c8102e; border-radius: 999px; padding: .35rem .75rem; box-shadow: 0 4px 12px rgba(200,16,46,.3); pointer-events: none; }
     .price-currency { font-size: .7rem; font-weight: 800; color: var(--muted-dark); }
     .price-amount { font-family: var(--font-display); font-size: 1.5rem; letter-spacing: .02em; color: var(--text); line-height: 1; }
     .price-unit-label { font-size: .58rem; color: var(--muted); font-weight: 700; }
@@ -3752,11 +3754,27 @@ const PRICE_PROMOS = [{"id":234,"price":750,"start":"2026-12-07T00:00:00-03:00",
 function activePricePromo(id, now = Date.now()) {
   return PRICE_PROMOS.find(promo => promo.id === id && now >= Date.parse(promo.start) && now < Date.parse(promo.end)) || null;
 }
+function upcomingPricePromo(id, now = Date.now()) {
+  return PRICE_PROMOS.find(promo => promo.id === id && now < Date.parse(promo.start)) || null;
+}
+function promoTagText(promo) {
+  return currentLang === 'en' ? `Sale ${promo.label}` : currentLang === 'es' ? `Oferta ${promo.label}` : `Promoção ${promo.label}`;
+}
 function promoPriceHtml(p) {
-  if (!p || !p.promo) return '';
-  const tag = currentLang === 'en' ? `Sale ${p.promo.label}` : currentLang === 'es' ? `Oferta ${p.promo.label}` : `Promoção ${p.promo.label}`;
-  const old = currentLang === 'en' ? 'was' : 'de';
-  return `<div class="price-promo" data-promo><span class="price-promo-tag">${tag}</span><span class="price-promo-old">${old} <s>R$ ${formatBRL(p.priceOriginal)}</s></span></div>`;
+  if (!p) return '';
+  if (p.promo) {
+    const old = currentLang === 'en' ? 'was' : 'de';
+    return `<div class="price-promo" data-promo><span class="price-promo-tag">${promoTagText(p.promo)}</span><span class="price-promo-old">${old} <s>R$ ${formatBRL(p.priceOriginal)}</s></span></div>`;
+  }
+  const next = upcomingPricePromo(p.id);
+  if (!next) return '';
+  const by = currentLang === 'en' ? 'Soon for' : currentLang === 'es' ? 'Pronto por' : 'Em breve por';
+  return `<div class="price-promo" data-promo><span class="price-promo-tag">${promoTagText(next)}</span><span class="price-promo-old">${by} <b>R$ ${formatBRL(next.price)}</b></span></div>`;
+}
+function promoRibbonHtml(p) {
+  const promo = p && (p.promo || upcomingPricePromo(p.id));
+  const by = currentLang === 'en' ? 'for' : 'por';
+  return promo ? `<span class="card-promo-ribbon">${promoTagText(promo)} ${by} R$ ${Math.round(promo.price)}</span>` : '';
 }
 function makeProduct(id, nameText, description, badge, category, images, priceVarejo, priceAtacado5, priceAtacado10, coaUrl = null, manualUrl = null) {
   const promo = typeof priceVarejo === 'number' ? activePricePromo(id) : null;
@@ -5613,6 +5631,7 @@ function renderProducts(){
       <div class="card-img-wrap${p.images.length > 1 ? '' : ' single-image'}${nl3dHtml(p) ? ' has-nl3d' : ''}" data-drag-label="${p.images.length > 1 ? t('dragLabel') : ''}">
         ${nl3dHtml(p, { delay: (i % 4) * .6 }) || slider(p.images, p.name)}
         <span class="card-badge">${formatBrandLabel(p.badge)}</span>
+        ${promoRibbonHtml(p)}
         ${shareButtonHtml('card-share')}
       </div>
       <div class="card-body">
