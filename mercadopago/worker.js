@@ -140,6 +140,7 @@ export function parseCatalog(html) {
     'g'
   );
 
+  const promos = parsePromos(html);
   const products = new Map();
   for (const m of section.matchAll(re)) {
     const id = Number(m[1]);
@@ -153,11 +154,31 @@ export function parseCatalog(html) {
       category,
       varejo: toNumber(m[5]),
       atacado5: toNumber(m[6]),
-      atacado10: p10 !== null && p10 > 0 ? p10 : null
+      atacado10: p10 !== null && p10 > 0 ? p10 : null,
+      promos: promos.filter(p => p.id === id)
     });
   }
   if (!products.size) throw new Error('nenhum produto lido do catálogo');
   return products;
+}
+
+// Promoções com data (const PRICE_PROMOS do index.html): trocam o preço de varejo no período.
+export function parsePromos(html) {
+  const m = html.match(/const PRICE_PROMOS\s*=\s*(\[.*?\]);/);
+  if (!m) return [];
+  try {
+    return JSON.parse(m[1])
+      .map(p => ({ id: Number(p.id), price: Number(p.price), start: Date.parse(p.start), end: Date.parse(p.end) }))
+      .filter(p => p.id > 0 && p.price > 0 && Number.isFinite(p.start) && Number.isFinite(p.end));
+  } catch (_) { return []; }
+}
+
+export function unitPrice(product, type, now = Date.now()) {
+  if (type === 'varejo' && typeof product.varejo === 'number') {
+    const promo = (product.promos || []).find(p => now >= p.start && now < p.end);
+    if (promo) return promo.price;
+  }
+  return product[type];
 }
 
 function unquote(token) {
@@ -928,7 +949,7 @@ async function buildLines(items, env) {
     if (!Number.isFinite(qty) || qty < 1 || qty > 500) throw new UserError('Quantidade inválida.');
     const min = WHOLESALE_MIN[type] || 1;
     if (qty < min) throw new UserError(`${product.name}: atacado exige no mínimo ${min} unidades.`);
-    const unit = product[type];
+    const unit = unitPrice(product, type);
     if (typeof unit !== 'number' || unit <= 0) throw new UserError(`${product.name}: valor sob consulta. Finalize pelo WhatsApp.`);
     lines.push({ product, type, qty, unit });
   }

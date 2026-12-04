@@ -349,6 +349,9 @@ position: absolute; top: .65rem; left: .65rem;
       text-align: left; gap: 1px; min-height: 38px; width: 100%;
     }
     .price-row-main { display: flex; align-items: baseline; justify-content: flex-start; gap: .25rem; }
+    .price-promo { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .2rem; }
+    .price-promo-tag { font-size: .58rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: #c8102e; border-radius: 999px; padding: .2rem .5rem; line-height: 1.2; }
+    .price-promo-old { font-size: .7rem; font-weight: 700; color: var(--muted); }
     .price-currency { font-size: .7rem; font-weight: 800; color: var(--muted-dark); }
     .price-amount { font-family: var(--font-display); font-size: 1.5rem; letter-spacing: .02em; color: var(--text); line-height: 1; }
     .price-unit-label { font-size: .58rem; color: var(--muted); font-weight: 700; }
@@ -3743,7 +3746,22 @@ function formatBRL(val) {
   return val.toLocaleString(({pt:'pt-BR',en:'en-US',es:'es-ES'})[currentLang]||'pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/* Promoções com data: o preço de varejo muda sozinho no período (horário de Brasília).
+   O Worker do Mercado Pago lê esta mesma lista, então mantenha em uma linha só e em JSON. */
+const PRICE_PROMOS = [{"id":234,"price":750,"start":"2026-12-07T00:00:00-03:00","end":"2026-12-11T00:00:00-03:00","label":"7 a 10/12"}];
+function activePricePromo(id, now = Date.now()) {
+  return PRICE_PROMOS.find(promo => promo.id === id && now >= Date.parse(promo.start) && now < Date.parse(promo.end)) || null;
+}
+function promoPriceHtml(p) {
+  if (!p || !p.promo) return '';
+  const tag = currentLang === 'en' ? `Sale ${p.promo.label}` : currentLang === 'es' ? `Oferta ${p.promo.label}` : `Promoção ${p.promo.label}`;
+  const old = currentLang === 'en' ? 'was' : 'de';
+  return `<div class="price-promo" data-promo><span class="price-promo-tag">${tag}</span><span class="price-promo-old">${old} <s>R$ ${formatBRL(p.priceOriginal)}</s></span></div>`;
+}
 function makeProduct(id, nameText, description, badge, category, images, priceVarejo, priceAtacado5, priceAtacado10, coaUrl = null, manualUrl = null) {
+  const promo = typeof priceVarejo === 'number' ? activePricePromo(id) : null;
+  const priceOriginal = promo ? priceVarejo : null;
+  if (promo) priceVarejo = promo.price;
   const p5 = priceAtacado5;
   const p10 = priceAtacado10 > 0 ? priceAtacado10 : t('priceConsult');
   return { 
@@ -3757,6 +3775,8 @@ function makeProduct(id, nameText, description, badge, category, images, priceVa
     priceVarejo, 
     priceAtacado5: p5, 
     priceAtacado10: p10,
+    promo,
+    priceOriginal,
     coaUrl,
     manualUrl
   };
@@ -5609,6 +5629,7 @@ function renderProducts(){
               <button class="price-type-btn" data-type="atacado10" type="button">${t('wholesale10Label')}</button>` : ''}
             </div>
             <div class="price-display-box">
+              ${promoPriceHtml(p)}
               <div class="price-row-main">
                 <span class="price-currency">R$</span>
                 <span class="price-amount" data-price-val>${isRetailConsultProduct(p) ? t('priceConsult') : formatBRL(p.priceVarejo)}</span>
@@ -5657,12 +5678,14 @@ function bindCards(parent){
     const wholesaleTagEl = card.querySelector('[data-wholesale-tag]');
     const wholesaleTotalEl = card.querySelector('[data-wholesale-total]');
     const ctaBtn = card.querySelector('.card-cta');
+    const promoEl = card.querySelector('[data-promo]');
 
     function setCardPriceType(type) {
       if(!p) return;
       const wholesaleConsult5 = isWholesaleConsultProduct(p, 'atacado5');
       const wholesaleConsult10 = isWholesaleConsultProduct(p, 'atacado10');
       card.dataset.type = type;
+      if(promoEl) promoEl.style.display = type === 'varejo' ? '' : 'none';
       [btnVarejo, btnAtacado5, btnAtacado10].forEach(btn => btn && btn.classList.remove('active'));
 
       if(type === 'varejo') {
@@ -5905,6 +5928,7 @@ function updateModalUI() {
           <button class="price-type-btn ${modalPriceType==='atacado10' ? 'active' : ''}" id="modal-btn-atacado10" type="button">${t('wholesale10Label')}</button>` : ''}
         </div>
         <div class="price-display-box" style="margin-top: .4rem;">
+          ${modalPriceType === 'varejo' ? promoPriceHtml(selectedProduct) : ''}
           <div class="price-row-main">
             <span class="price-currency">R$</span>
             <span class="price-amount" style="font-size:1.8rem;">${formatBRL(currentPrice)}</span>
