@@ -28,6 +28,9 @@ const FALLBACK = () => dataUri(path.join(ROOT, 'images', 'favicon.png'));
 function cardHtml(p) {
   const img = /^(https?|data):/i.test(p.image) ? p.image : dataUri(path.join(ROOT, p.image));
   const price = p.price != null ? `<div class="pr"><small>R$</small>${brl(p.price)}</div>` : '<div class="pr cons">Preço sob consulta</div>';
+  const promo = !p.promo ? '' : p.promo.active
+    ? `<div class="promo">PROMOÇÃO ${esc(p.promo.label)}</div><div class="old">de <s>R$ ${brl(p.promo.old)}</s></div>`
+    : `<div class="promo">PROMOÇÃO ${esc(p.promo.label)} · R$ ${brl(p.promo.price)}</div>`;
   const font = (w, f) => `@font-face{font-family:'BC';font-weight:${w};src:url('${dataUri(path.join(__dirname, 'fonts', `InterDisplay-${f}.woff2`))}') format('woff2')}`;
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 ${font(300, 'Light')}${font(500, 'Medium')}${font(700, 'Bold')}${font(800, 'ExtraBold')}${font(900, 'Black')}
@@ -44,17 +47,22 @@ h1{margin-top:22px;font-size:${p.name.length > 26 ? 50 : 60}px;line-height:1.05;
 .pr{margin-top:26px;font-size:76px;font-weight:800;letter-spacing:-.02em;color:#fff}
 .pr small{font-size:34px;font-weight:700;margin-right:8px;color:#93c5fd}
 .pr.cons{font-size:40px;color:#93c5fd}
+.promo{margin-top:22px;align-self:flex-start;padding:10px 20px;border-radius:99px;background:#c8102e;color:#fff;font-size:26px;font-weight:800;letter-spacing:.03em}
+.old{margin-top:14px;font-size:28px;font-weight:600;color:rgba(226,232,240,.7)}
+.promo+.pr,.old+.pr{margin-top:6px}
 .pay{margin-top:18px;font-size:24px;color:rgba(226,232,240,.75);font-weight:500}
 </style></head><body>
 <div class="ph"><img src="${esc(img || FALLBACK())}"${img ? '' : ' data-fb="1"'} onerror="this.onerror=null;this.dataset.fb=1;this.src='${FALLBACK()}'"></div>
 <div class="tx"><div class="logo">BUY<span>CLUB</span><svg viewBox="0 0 24 24"><path fill="#3b82f6" d="M12 1.5l2.6 1.9 3.2-.2 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.2L12 22.5l-2.6-1.9-3.2.2-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.2z"/><path d="M7.5 12.3l3 3 6-6.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-${p.brand ? `<div class="br">${esc(p.brand)}</div>` : ''}<h1>${esc(p.name)}</h1>${price}
+${p.brand ? `<div class="br">${esc(p.brand)}</div>` : ''}<h1>${esc(p.name)}</h1>${promo}${price}
 <div class="pay">Pix ou até 12x no cartão · Todo o Brasil</div></div>
 </body></html>`;
 }
 
 function pageHtml(p, imgName) {
-  const title = p.price != null ? `${p.name} · R$ ${brl(p.price)}` : `${p.name} · Preço sob consulta`;
+  const title = p.promo && !p.promo.active ? `${p.name} · Promoção ${p.promo.label} por R$ ${brl(p.promo.price)}`
+    : p.promo ? `${p.name} · Promoção R$ ${brl(p.price)}`
+    : p.price != null ? `${p.name} · R$ ${brl(p.price)}` : `${p.name} · Preço sob consulta`;
   const desc = `${p.brand ? p.brand + ' · ' : ''}Buy Club. Pix ou cartão em até 12x, entrega para todo o Brasil.`;
   const target = `/?produto=${p.id}`;
   const url = `${SITE}/p/${p.id}`;
@@ -98,7 +106,10 @@ ${p.price != null ? `<meta property="product:price:amount" content="${p.price.to
   const list = await page.evaluate(() => products.map(p => ({
     id: p.id, name: p.name, category: p.category,
     image: (p.images && p.images[0]) || 'images/favicon.png',
-    price: typeof getCartPriceValue === 'function' ? getCartPriceValue(p, 'varejo') : (typeof p.priceVarejo === 'number' ? p.priceVarejo : null)
+    price: typeof getCartPriceValue === 'function' ? getCartPriceValue(p, 'varejo') : (typeof p.priceVarejo === 'number' ? p.priceVarejo : null),
+    // promoção com data: ativa agora (p.promo) ou ainda por começar
+    promo: p.promo ? { label: p.promo.label, price: p.promo.price, old: p.priceOriginal, active: true }
+      : (typeof upcomingPricePromo === 'function' && upcomingPricePromo(p.id)) ? (pr => ({ label: pr.label, price: pr.price, active: false }))(upcomingPricePromo(p.id)) : null
   })));
   await page.close();
   list.forEach(p => { p.brand = BRANDS[p.category] || ''; });

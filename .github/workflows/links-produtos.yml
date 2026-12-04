@@ -10,6 +10,9 @@ on:
       - 'images/**'
       - 'scripts/gerar-links-produtos.js'
   workflow_dispatch:
+  # todo dia 00:10 de Brasília: atualiza preço e aviso das promoções com data
+  schedule:
+    - cron: '10 3 * * *'
 
 permissions:
   contents: write
