@@ -5811,10 +5811,16 @@ function productShareMessage(product, url) {
   const priceLine = typeof price === 'number'
     ? `*R$ ${price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}* no Pix ou em até *12x no cartão*, com pagamento 100% protegido.`
     : 'Valor sob consulta. Me chama no privado que eu te passo as condições.';
+  const fmt = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nextPromo = typeof upcomingPricePromo === 'function' ? upcomingPricePromo(product.id) : null;
+  const promoLines = product.promo
+    ? [`🔥 *PROMOÇÃO ${product.promo.label}*: de ~R$ ${fmt(product.priceOriginal)}~ por *R$ ${fmt(product.promo.price)}*`, '']
+    : nextPromo ? [`🔥 *PROMOÇÃO ${nextPromo.label}*: por apenas *R$ ${fmt(nextPromo.price)}* nesses dias`, ''] : [];
   return [
     `*${name}*${showBrand ? ` · ${brand}` : ''}`,
     'Produto original e lacrado, separado para envio imediato.',
     '',
+    ...promoLines,
     priceLine,
     '',
     '🔒 Checkout seguro',
