@@ -3774,7 +3774,7 @@ function promoPriceHtml(p) {
 function promoRibbonHtml(p) {
   const promo = p && (p.promo || upcomingPricePromo(p.id));
   const by = currentLang === 'en' ? 'for' : 'por';
-  return promo ? `<span class="card-promo-ribbon">${promoTagText(promo)} ${by} R$ ${Math.round(promo.price)}</span>` : '';
+  return promo ? `<span class="card-promo-ribbon">${promoTagText(promo)} <span style=\"white-space:nowrap\">${by} R$&nbsp;${Math.round(promo.price)}</span></span>` : '';
 }
 function makeProduct(id, nameText, description, badge, category, images, priceVarejo, priceAtacado5, priceAtacado10, coaUrl = null, manualUrl = null) {
   const promo = typeof priceVarejo === 'number' ? activePricePromo(id) : null;
