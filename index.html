@@ -3614,7 +3614,8 @@ const SHIPPING_FEE = 50;
 const FREE_SHIP_CATEGORY = 'newlife';
 const FREE_SHIP_MIN_UNITS = 3;
 function freeShippingUnits(items) { return (items || []).reduce((s, i) => { const p = i.product || (typeof products !== 'undefined' ? products.find(x => x.id === i.id) : null); return s + (p && p.category === FREE_SHIP_CATEGORY ? (Number(i.qty) || 0) : 0); }, 0); }
-function hasFreeShipping(items) { return FREE_SHIP_MIN_UNITS > 0 && freeShippingUnits(items) >= FREE_SHIP_MIN_UNITS; }
+function hasFreeShippingProduct(items) { return (items || []).some(i => { const p = i.product || (typeof products !== 'undefined' ? products.find(x => x.id === i.id) : null); return p && typeof FREE_SHIP_PRODUCTS !== 'undefined' && FREE_SHIP_PRODUCTS.includes(p.id) && (Number(i.qty) || 0) > 0; }); }
+function hasFreeShipping(items) { return hasFreeShippingProduct(items) || (FREE_SHIP_MIN_UNITS > 0 && freeShippingUnits(items) >= FREE_SHIP_MIN_UNITS); }
 
 /* Autoplay robusto para Safari iOS: vídeo sempre silencioso e inline. */
 const heroVideo = document.getElementById('hero-video');
@@ -3750,7 +3751,11 @@ function formatBRL(val) {
 
 /* Promoções com data: o preço de varejo muda sozinho no período (horário de Brasília).
    O Worker do Mercado Pago lê esta mesma lista, então mantenha em uma linha só e em JSON. */
-const PRICE_PROMOS = [{"id":234,"price":750,"start":"2026-12-07T00:00:00-03:00","end":"2026-12-11T00:00:00-03:00","label":"7 a 10/12"}];
+const PRICE_PROMOS = [{"id":234,"price":750,"start":"2026-12-07T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":"7 a 22/12"},{"id":33,"price":500,"start":"2026-12-06T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":"até 22/12"},{"id":215,"price":350,"start":"2026-12-06T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":"até 22/12"}];
+// Produtos com frete grátis em qualquer quantidade (o Worker lê esta mesma linha).
+const FREE_SHIP_PRODUCTS = [117, 201];
+function isFreeShipProduct(p) { return !!p && FREE_SHIP_PRODUCTS.includes(p.id); }
+function freeShipTag() { return currentLang === 'en' ? 'Free shipping' : currentLang === 'es' ? 'Envío gratis' : 'Frete grátis'; }
 function activePricePromo(id, now = Date.now()) {
   return PRICE_PROMOS.find(promo => promo.id === id && now >= Date.parse(promo.start) && now < Date.parse(promo.end)) || null;
 }
@@ -3762,6 +3767,7 @@ function promoTagText(promo) {
 }
 function promoPriceHtml(p) {
   if (!p) return '';
+  if (isFreeShipProduct(p) && !p.promo && !upcomingPricePromo(p.id)) return `<div class="price-promo" data-promo><span class="price-promo-tag">${freeShipTag()}</span></div>`;
   if (p.promo) {
     const old = currentLang === 'en' ? 'was' : 'de';
     return `<div class="price-promo" data-promo><span class="price-promo-tag">${promoTagText(p.promo)}</span><span class="price-promo-old">${old} <s>R$ ${formatBRL(p.priceOriginal)}</s></span></div>`;
@@ -3774,7 +3780,8 @@ function promoPriceHtml(p) {
 function promoRibbonHtml(p) {
   const promo = p && (p.promo || upcomingPricePromo(p.id));
   const by = currentLang === 'en' ? 'for' : 'por';
-  return promo ? `<span class="card-promo-ribbon">${promoTagText(promo)} <span style=\"white-space:nowrap\">${by} R$&nbsp;${Math.round(promo.price)}</span></span>` : '';
+  if (!promo && isFreeShipProduct(p)) return `<span class="card-promo-ribbon">${freeShipTag()}</span>`;
+  return promo ? `<span class="card-promo-ribbon">${promoTagText(promo)} <span style=\"white-space:nowrap\">${by} R$&nbsp;${Math.round(promo.price)}</span>${isFreeShipProduct(p) ? ' · ' + freeShipTag() : ''}</span>` : '';
 }
 function makeProduct(id, nameText, description, badge, category, images, priceVarejo, priceAtacado5, priceAtacado10, coaUrl = null, manualUrl = null) {
   if (typeof priceVarejo !== 'number') { priceAtacado5 = null; priceAtacado10 = null; } // preço a consultar: sem valores de atacado
@@ -4675,7 +4682,7 @@ const productData = {
           "https://newlifelabs.us/manual/Guia%20Tecnico%20-%20CBL-514%2020%20mg%20-%20New%20Life%20Labs.pdf"
         ),
     // ==================== ELEVIA ====================
-        makeProduct(215, "Sérum GHK-Cu e PDRN", `Sérum GHK-Cu e PDRN da Elevia, destinado exclusivamente à pesquisa e à avaliação técnica. Lote, composição, pureza, estabilidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "Elevia", "cosmeticos", ["https://bropharmaceutical.com/app/images/elevianew.png"], 350, "Sob consulta", "Sob consulta"),
+        makeProduct(215, "Sérum GHK-Cu e PDRN", `Sérum GHK-Cu e PDRN da Elevia, destinado exclusivamente à pesquisa e à avaliação técnica. Lote, composição, pureza, estabilidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "Elevia", "cosmeticos", ["https://bropharmaceutical.com/app/images/elevianew.png"], 500, "Sob consulta", "Sob consulta"),
         makeProduct(236, "Elevia Jelly Cream 50 ml", `Elevia Jelly Cream com PDRN, Collagen Complex e ácido hialurônico, pote de 50 ml para uso tópico, produto cosmético conforme identificação do fornecedor. Ingredientes, lote, autenticidade, validade, condições de armazenamento e documentação devem ser confirmados antes da aquisição.`, "Elevia", "cosmeticos", ["images/elevia-jelly-cream.webp"], "Sob consulta", "Sob consulta", "Sob consulta"),
     // ==================== USA PEPTIDES ====================
         makeProduct(4, "Retatrutide 40mg", DESC_RETATRUTIDE_40, "Usa Peptides", "usapeptides", ["images/retatrutide.webp", "images/retatrutide-ampola-usa.webp"], "Sob consulta", "Sob consulta", "Sob consulta"),
@@ -4702,7 +4709,7 @@ const productData = {
     // ==================== SYNEDICA ====================
         makeProduct(17, "Retatrutide 40mg Synedica", "Retatrutide 40mg na apresentação Synedica, destinado exclusivamente à pesquisa e à avaliação técnica conforme documentação oficial do lote.", "Synedica", "synedica", ["images/retasynedicanew.jpeg", "images/retaverdesynedica.png"], 697, 540, 720),
         makeProduct(234, "Ampola Synedica Retatrutide 120mg", "Ampola de Retatrutide 120mg na apresentação Synedica, destinada exclusivamente à pesquisa e à avaliação técnica conforme documentação oficial do lote.", "Synedica", "synedica", ["images/synedica-retatrutide-ampola.webp"], 897, "Sob consulta", "Sob consulta"),
-        makeProduct(33, "GLOW GHK-Cu Synedica", "GLOW GHK-Cu na versão Synedica, destinado exclusivamente à pesquisa e à avaliação técnica conforme documentação oficial do lote.", "Synedica", "synedica", ["images/glowsynedicanew.png"], 500,"preço sob consulta", "preço sob consulta"),
+        makeProduct(33, "GLOW GHK-Cu Synedica", "GLOW GHK-Cu na versão Synedica, destinado exclusivamente à pesquisa e à avaliação técnica conforme documentação oficial do lote.", "Synedica", "synedica", ["images/glowsynedicanew.png"], 750,"preço sob consulta", "preço sob consulta"),
         makeProduct(216, "GLOW Alluvi", `GLOW Alluvi da marca Alluvi, destinado exclusivamente à pesquisa e à avaliação técnica conforme documentação oficial do lote. Lote, composição, pureza, estabilidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "Alluvi", "alluvi", ["https://images.tcdn.com.br/img/img_prod/1477431/glow_blend_bpc_157_tb_500_70mg_alluvi_healthcare_1_20260527110727_7700f97ce80b.png"], 600, 550, "Sob consulta"),
     // ==================== MOUNJARO ====================
         makeProduct(217, "Mounjaro Kwikpen original", `Mounjaro Kwikpen original, conforme identificação e documentação do fornecedor. O lote, a autenticidade, a composição, a conservação e a documentação oficial devem ser confirmados antes da aquisição. Não constitui orientação de uso ou indicação terapêutica.`, "Mounjaro", "mounjaro", ["https://medino-product.imgix.net/mounjaro-kwikpen-15mg-step-6-d0eca3e7.png?h=350&w=350&fit=fill&bg=FFF&auto=format&q=90"], 2300, 1980, "Sob consulta"),
@@ -7038,10 +7045,11 @@ applyI18n(); renderCatBar(); renderProducts(); if (catsListEl) renderCatsView();
     const fee = typeof SHIPPING_FEE === 'number' ? SHIPPING_FEE : 50;
     const nlUnits = typeof freeShippingUnits === 'function' ? freeShippingUnits(cartItems) : 0;
     const min = typeof FREE_SHIP_MIN_UNITS === 'number' ? FREE_SHIP_MIN_UNITS : 0;
-    const freeText = !min ? '' : nlUnits >= min ? st('freeShipOk') : st('freeShipHint').replace('{n}', min - nlUnits).replace('{min}', min);
+    const byProduct = typeof hasFreeShippingProduct === 'function' && hasFreeShippingProduct(cartItems);
+    const freeText = byProduct ? (typeof freeShipTag === 'function' ? freeShipTag() + '!' : 'Frete grátis!') : !min ? '' : nlUnits >= min ? st('freeShipOk') : st('freeShipHint').replace('{n}', min - nlUnits).replace('{min}', min);
     const note = document.createElement('p');
     note.className = 'shop-ship-note';
-    note.innerHTML = `<svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/></svg><span>${nlUnits >= min && min ? `<b>${esc(freeText)}</b>` : `${esc(st('shipNote').replace('50', formatBRL(fee).replace(/,00$/, '')))}${freeText ? `<br>${esc(freeText)}` : ''}`}</span>`;
+    note.innerHTML = `<svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/></svg><span>${(byProduct || (nlUnits >= min && min)) ? `<b>${esc(freeText)}</b>` : `${esc(st('shipNote').replace('50', formatBRL(fee).replace(/,00$/, '')))}${freeText ? `<br>${esc(freeText)}` : ''}`}</span>`;
     const row = summary.querySelector('.cart-summary-row');
     if (row) row.after(note); else summary.prepend(note);
     placeSecure(summary, 'beforeend', true);

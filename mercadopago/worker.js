@@ -141,6 +141,7 @@ export function parseCatalog(html) {
   );
 
   const promos = parsePromos(html);
+  const freeShipIds = parseFreeShipProducts(html);
   const products = new Map();
   for (const m of section.matchAll(re)) {
     const id = Number(m[1]);
@@ -155,7 +156,8 @@ export function parseCatalog(html) {
       varejo: toNumber(m[5]),
       atacado5: toNumber(m[6]),
       atacado10: p10 !== null && p10 > 0 ? p10 : null,
-      promos: promos.filter(p => p.id === id)
+      promos: promos.filter(p => p.id === id),
+      freeShip: freeShipIds.includes(id)
     });
   }
   if (!products.size) throw new Error('nenhum produto lido do catálogo');
@@ -171,6 +173,13 @@ export function parsePromos(html) {
       .map(p => ({ id: Number(p.id), price: Number(p.price), start: Date.parse(p.start), end: Date.parse(p.end) }))
       .filter(p => p.id > 0 && p.price > 0 && Number.isFinite(p.start) && Number.isFinite(p.end));
   } catch (_) { return []; }
+}
+
+// Produtos com frete grátis em qualquer quantidade (const FREE_SHIP_PRODUCTS do index.html).
+export function parseFreeShipProducts(html) {
+  const m = html.match(/const FREE_SHIP_PRODUCTS\s*=\s*(\[[^\]]*\]);/);
+  if (!m) return [];
+  try { return JSON.parse(m[1]).map(Number).filter(n => n > 0); } catch (_) { return []; }
 }
 
 export function unitPrice(product, type, now = Date.now()) {
@@ -964,6 +973,7 @@ async function buildLines(items, env) {
 // no Melhor Envio a opção mais barata sai de graça e as outras mantêm o preço.
 export function hasFreeShipping(env, lines) {
   const category = env.FREE_SHIP_CATEGORY || 'newlife';
+  if (lines.some(l => l.product.freeShip && l.qty > 0)) return true;
   const min = Number(env.FREE_SHIP_MIN_UNITS ?? 3);
   if (!(min > 0)) return false;
   return lines.filter(l => l.product.category === category).reduce((s, l) => s + l.qty, 0) >= min;
