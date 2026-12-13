@@ -8493,6 +8493,8 @@ body.dept-cos .shop-toolbar > .flt-chips { display: none !important; }
     e.preventDefault();
     goDept(el.dataset.dept);
   });
+  window.buyclubGoDept = goDept;
+  window.buyclubSetCosType = k => { cosType = k || ''; renderProducts(); };
   cosChips.addEventListener('click', e => {
     const b = e.target.closest('[data-ctype]');
     if (!b) return;
@@ -8578,6 +8580,219 @@ body.dept-cos .shop-toolbar > .flt-chips { display: none !important; }
   }
   renderDept();
   if (currentCat === COS) renderProducts();
+})();
+</script>
+<style>
+/* ===== Tela inicial estilo loja (vitrines) ===== */
+.sh-home { padding: 1.2rem .75rem 0; background: var(--bg); }
+@media (min-width: 600px) { .sh-home { padding: 1.5rem 1rem 0; } }
+@media (min-width: 1024px) { .sh-home { padding: 2rem 2rem 0; } }
+.sh-block { margin: 0 auto 2.2rem; max-width: 1400px; }
+.sh-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
+.sh-head h2 { margin: 0; font-family: var(--font-display); font-size: 1.5rem; letter-spacing: .08em; color: var(--text); line-height: 1; }
+.sh-head p { margin: .3rem 0 0; color: var(--muted); font-size: .74rem; }
+.sh-more { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .3rem; padding: .45rem .8rem; border: 1px solid var(--border-light); border-radius: 999px; background: var(--bg-card); color: var(--muted-dark); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.sh-more:hover { color: var(--text); border-color: var(--text); }
+/* faixa de vantagens */
+.sh-perks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; }
+.sh-perk { display: flex; align-items: center; gap: .65rem; padding: .85rem .9rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--bg-card); }
+.sh-perk-i { flex: 0 0 auto; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: .75rem; background: rgba(15,23,42,.06); color: var(--text); }
+.sh-perk-i svg { width: 18px; height: 18px; }
+.sh-perk strong { display: block; color: var(--text); font-size: .76rem; font-weight: 800; line-height: 1.25; }
+.sh-perk span { display: block; color: var(--muted); font-size: .66rem; line-height: 1.35; margin-top: .1rem; }
+/* departamentos */
+.sh-depts { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+.sh-dept { position: relative; display: flex; align-items: center; gap: 1rem; min-height: 11rem; padding: 1.3rem 1.4rem; overflow: hidden; border: 1px solid var(--border); border-radius: 1.3rem; background: linear-gradient(135deg, rgba(255,255,255,.95), rgba(226,232,240,.85)); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: transform .2s, box-shadow .2s; }
+.sh-dept:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -20px rgba(15,23,42,.45); }
+.sh-dept-copy { position: relative; z-index: 1; flex: 1 1 auto; min-width: 0; }
+.sh-dept small { display: block; color: var(--muted); font-size: .62rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.sh-dept strong { display: block; margin: .25rem 0 .35rem; font-family: var(--font-display); font-size: 2rem; letter-spacing: .06em; line-height: 1; }
+.sh-dept em { display: block; color: var(--muted); font-size: .74rem; font-style: normal; line-height: 1.4; }
+.sh-dept-cta { display: inline-flex; align-items: center; gap: .35rem; margin-top: .8rem; padding: .5rem .95rem; border-radius: 999px; background: #111; color: #fff; font-size: .72rem; font-weight: 800; }
+.sh-dept img { position: relative; z-index: 1; flex: 0 0 auto; width: 42%; max-width: 12rem; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 14px 18px rgba(15,23,42,.18)); }
+/* vitrines horizontais */
+.sh-row-wrap { position: relative; }
+.sh-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 4 * .8rem) / 5); gap: .8rem; overflow-x: auto; padding: 2px 2px .4rem; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.sh-row::-webkit-scrollbar { display: none; }
+.sh-arrow { position: absolute; top: 38%; z-index: 2; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border: 1px solid var(--border-light); border-radius: 999px; background: #fff; color: var(--text); box-shadow: 0 6px 16px -8px rgba(15,23,42,.4); cursor: pointer; }
+.sh-arrow svg { width: 16px; height: 16px; }
+.sh-arrow.prev { left: -.9rem; } .sh-arrow.next { right: -.9rem; }
+.sh-arrow[disabled] { opacity: 0; pointer-events: none; }
+.sh-card { scroll-snap-align: start; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 1rem; background: #fff; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: transform .2s, box-shadow .2s; }
+.sh-card:hover { transform: translateY(-2px); box-shadow: 0 12px 26px -18px rgba(15,23,42,.45); }
+.sh-card-img { position: relative; display: grid; place-items: center; aspect-ratio: 1; padding: .8rem; background: linear-gradient(180deg, #f8fafc, #eef2f6); }
+.sh-card-img img { width: 100%; height: 100%; object-fit: contain; }
+.sh-tag { position: absolute; left: .5rem; top: .5rem; padding: .22rem .5rem; border-radius: 999px; background: #d71f3a; color: #fff; font-size: .58rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.sh-tag.dark { background: #111; }
+.sh-card-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: .2rem; padding: .7rem .8rem .85rem; }
+.sh-card-brand { color: var(--muted); font-size: .58rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.sh-card-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.3em; color: var(--text); font-size: .76rem; font-weight: 600; line-height: 1.15; }
+.sh-card-old { margin-top: .25rem; color: var(--muted); font-size: .64rem; text-decoration: line-through; }
+.sh-card-price { color: var(--text); font-size: 1.02rem; font-weight: 800; letter-spacing: -.01em; }
+.sh-card-price.consult { font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; }
+.sh-card-inst { color: var(--muted); font-size: .62rem; }
+/* marcas */
+.sh-brands { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; }
+.sh-brand { display: flex; flex-direction: column; align-items: center; gap: .45rem; padding: .9rem .6rem .8rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--bg-card); color: var(--text); font: inherit; cursor: pointer; transition: border-color .2s, transform .2s; }
+.sh-brand:hover { border-color: var(--text); transform: translateY(-1px); }
+.sh-brand .bm-logo { width: 3.6rem; height: 3.6rem; }
+.sh-brand strong { font-size: .74rem; font-weight: 800; }
+.sh-brand span.sh-brand-n { color: var(--muted); font-size: .62rem; }
+/* tipos de cosméticos */
+.sh-types { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; }
+.sh-type { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem .55rem .55rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--bg-card); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .2s; }
+.sh-type:hover { border-color: var(--text); }
+.sh-type img { flex: 0 0 auto; width: 3rem; height: 3rem; border-radius: .7rem; background: #fff; object-fit: contain; }
+.sh-type strong { display: block; font-size: .74rem; font-weight: 800; line-height: 1.2; }
+.sh-type span { display: block; color: var(--muted); font-size: .62rem; }
+.sh-all-title { max-width: 1400px; margin: 0 auto 1rem; }
+@media (max-width: 1023px) {
+  .sh-perks { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(13.5rem, 1fr); overflow-x: auto; scrollbar-width: none; }
+  .sh-perks::-webkit-scrollbar { display: none; }
+  .sh-row { grid-auto-columns: calc((100% - 2 * .8rem) / 3.2); }
+  .sh-types { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sh-brands { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sh-arrow { display: none; }
+}
+@media (max-width: 620px) {
+  .sh-block { margin-bottom: 1.7rem; }
+  .sh-head h2 { font-size: 1.3rem; }
+  .sh-depts { grid-template-columns: 1fr; gap: .6rem; }
+  .sh-dept { min-height: 8.5rem; padding: 1rem 1.1rem; }
+  .sh-dept strong { font-size: 1.6rem; }
+  .sh-dept img { width: 36%; }
+  .sh-row { grid-auto-columns: 44%; gap: .6rem; }
+  .sh-brands { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; }
+  .sh-brand { padding: .65rem .3rem .6rem; gap: .3rem; border-radius: .85rem; }
+  .sh-brand .bm-logo { width: 2.6rem; height: 2.6rem; }
+  .sh-brand strong { font-size: .64rem; text-align: center; line-height: 1.15; }
+  .sh-brand span.sh-brand-n { font-size: .56rem; }
+  .sh-types { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+}
+</style>
+<script>
+/* Tela inicial com vitrines (vantagens, departamentos, ofertas, marcas, tipos) acima do catálogo completo */
+(function () {
+  const wrap = document.querySelector('#home-view .products-wrap');
+  if (!wrap) return;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const T = {
+    pt: { perks: [['12x no cartão', 'Parcele sua compra'], ['Pix e USDT', 'Pagamento rápido'], ['Entrega em até 3h', 'Capital de São Paulo'], ['Frete grátis', '3 ou mais New Life'], ['Compra segura', 'Mercado Pago']],
+      depts: 'Compre por departamento', pep: ['Peptídeos', 'New Life, Synedica, ZPHC e mais marcas'], cos: ['Cosméticos', 'Skincare coreano, cabelo e beleza'], see: 'Ver produtos', items: 'produtos', item: 'produto',
+      offers: 'Ofertas e frete grátis', offersSub: 'Preços especiais por tempo limitado', best: 'Destaques em peptídeos', bestSub: 'Os mais procurados da loja',
+      brands: 'Navegue por marca', brandsSub: 'Representantes oficiais New Life', types: 'Cosméticos por tipo', typesSub: 'Encontre o produto certo para sua rotina',
+      cosBest: 'Mais vendidos em cosméticos', cosBestSub: 'Skincare e cabelo que todo mundo está comprando', all: 'Ver todos', allTitle: 'Todos os produtos',
+      promo: 'Oferta', soon: 'Em breve', free: 'Frete grátis', consult: 'Preço a consultar', inst: 'em até 12x no cartão', from: 'de' },
+    en: { perks: [['12x by card', 'Pay in installments'], ['Pix and USDT', 'Fast payment'], ['Delivery in 3h', 'São Paulo city'], ['Free shipping', '3 or more New Life'], ['Secure checkout', 'Mercado Pago']],
+      depts: 'Shop by department', pep: ['Peptides', 'New Life, Synedica, ZPHC and more'], cos: ['Cosmetics', 'Korean skincare, hair and beauty'], see: 'Shop now', items: 'products', item: 'product',
+      offers: 'Deals and free shipping', offersSub: 'Special prices for a limited time', best: 'Peptide highlights', bestSub: 'Our most wanted products',
+      brands: 'Shop by brand', brandsSub: 'Official New Life representatives', types: 'Cosmetics by type', typesSub: 'Find the right product for your routine',
+      cosBest: 'Best-selling cosmetics', cosBestSub: 'Skincare and hair everyone is buying', all: 'See all', allTitle: 'All products',
+      promo: 'Deal', soon: 'Coming soon', free: 'Free shipping', consult: 'Price on request', inst: 'up to 12x by card', from: 'was' },
+    es: { perks: [['12x con tarjeta', 'Pague en cuotas'], ['Pix y USDT', 'Pago rápido'], ['Entrega en 3h', 'Ciudad de São Paulo'], ['Envío gratis', '3 o más New Life'], ['Compra segura', 'Mercado Pago']],
+      depts: 'Compre por departamento', pep: ['Péptidos', 'New Life, Synedica, ZPHC y más'], cos: ['Cosméticos', 'Skincare coreano, cabello y belleza'], see: 'Ver productos', items: 'productos', item: 'producto',
+      offers: 'Ofertas y envío gratis', offersSub: 'Precios especiales por tiempo limitado', best: 'Destacados en péptidos', bestSub: 'Los más buscados de la tienda',
+      brands: 'Navegue por marca', brandsSub: 'Representantes oficiales New Life', types: 'Cosméticos por tipo', typesSub: 'Encuentre el producto ideal para su rutina',
+      cosBest: 'Más vendidos en cosméticos', cosBestSub: 'Skincare y cabello que todos están comprando', all: 'Ver todos', allTitle: 'Todos los productos',
+      promo: 'Oferta', soon: 'Pronto', free: 'Envío gratis', consult: 'Precio a consultar', inst: 'hasta 12x con tarjeta', from: 'antes' }
+  };
+  const L = () => T[(typeof currentLang !== 'undefined' && T[currentLang]) ? currentLang : 'pt'];
+  const ICON = {
+    card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg>',
+    pix: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 9-9 9-9-9z"/><path d="m8 12 4-4 4 4-4 4z"/></svg>',
+    fast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>',
+    truck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>',
+    right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>'
+  };
+  const home = document.createElement('section');
+  home.className = 'sh-home';
+  wrap.before(home);
+  const allTitle = document.createElement('div');
+  allTitle.className = 'sh-head sh-all-title';
+  wrap.prepend(allTitle);
+
+  const valid = () => { const ids = new Set(getCategories().map(c => c.id)); return products.filter(p => ids.has(p.category)); };
+  const img = p => (p.images || []).find(s => s && !String(s).startsWith('data:')) || (p.images || [])[0] || '';
+  const typeOf = p => (window.cosmeticTypeOf ? window.cosmeticTypeOf(p) : 'outros');
+
+  function card(p) {
+    const t = L();
+    const promo = typeof activePricePromo === 'function' ? activePricePromo(p.id) : null;
+    const soon = !promo && typeof upcomingPricePromo === 'function' ? upcomingPricePromo(p.id) : null;
+    const free = typeof FREE_SHIP_PRODUCTS !== 'undefined' && FREE_SHIP_PRODUCTS.includes(p.id);
+    const tag = promo ? `<span class="sh-tag">${esc(t.promo)}</span>` : soon ? `<span class="sh-tag">${esc(t.soon)} R$ ${formatBRL(soon.price)}</span>` : free ? `<span class="sh-tag dark">${esc(t.free)}</span>` : '';
+    const priced = typeof p.priceVarejo === 'number';
+    const price = priced
+      ? `${p.priceOriginal ? `<span class="sh-card-old">${esc(t.from)} R$ ${formatBRL(p.priceOriginal)}</span>` : ''}<span class="sh-card-price">R$ ${formatBRL(p.priceVarejo)}</span><span class="sh-card-inst">${esc(t.inst)}</span>`
+      : `<span class="sh-card-price consult">${esc(t.consult)}</span>`;
+    return `<button type="button" class="sh-card" data-sh-product="${p.id}"><span class="sh-card-img">${tag}<img src="${esc(img(p))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></span><span class="sh-card-body"><span class="sh-card-brand">${esc(formatBrandLabel(p.badge))}</span><span class="sh-card-name">${esc(p.name)}</span>${price}</span></button>`;
+  }
+  const head = (title, sub, more) => `<div class="sh-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${more || ''}</div>`;
+  const row = list => `<div class="sh-row-wrap"><button type="button" class="sh-arrow prev" aria-label="Anterior">${ICON.left}</button><div class="sh-row">${list.map(card).join('')}</div><button type="button" class="sh-arrow next" aria-label="Próximo">${ICON.right}</button></div>`;
+
+  function render() {
+    const t = L();
+    const all = valid();
+    const pep = all.filter(p => p.category !== 'cosmeticos');
+    const cos = all.filter(p => p.category === 'cosmeticos');
+    const promoIds = typeof PRICE_PROMOS !== 'undefined' ? PRICE_PROMOS.map(x => x.id) : [];
+    const offers = all.filter(p => (promoIds.includes(p.id) && ((typeof activePricePromo === 'function' && activePricePromo(p.id)) || (typeof upcomingPricePromo === 'function' && upcomingPricePromo(p.id)))) || (typeof FREE_SHIP_PRODUCTS !== 'undefined' && FREE_SHIP_PRODUCTS.includes(p.id)));
+    const best = pep.filter(p => typeof p.priceVarejo === 'number' && !offers.includes(p)).slice(0, 12);
+    const cosBest = cos.filter(p => p.id >= 238).slice(0, 14);
+    const pepImg = img(pep.find(p => p.category === 'newlife') || pep[0] || {});
+    const cosImg = img(cos.find(p => /^images\//.test(img(p))) || cos[0] || {});
+    const cats = getCategories();
+    const icons = [ICON.card, ICON.pix, ICON.fast, ICON.truck, ICON.lock];
+    // tipos de cosméticos com foto de exemplo
+    const typeNames = (DTYPES[currentLang] || DTYPES.pt);
+    const byType = {};
+    cos.forEach(p => { const k = typeOf(p); (byType[k] = byType[k] || []).push(p); });
+    const typeOrder = ['serum', 'creme', 'protetor', 'mascara', 'limpeza', 'tonico', 'olhos', 'maquiagem', 'cabelo', 'kit'].filter(k => byType[k]);
+    const seeAll = (attrs) => `<button type="button" class="sh-more" ${attrs}>${esc(t.all)} ${ICON.arrow.replace('<svg', '<svg width="14" height="14"')}</button>`;
+
+    home.innerHTML =
+      `<div class="sh-block"><div class="sh-perks">${t.perks.map((x, i) => `<div class="sh-perk"><span class="sh-perk-i">${icons[i]}</span><span><strong>${esc(x[0])}</strong><span>${esc(x[1])}</span></span></div>`).join('')}</div></div>` +
+      `<div class="sh-block">${head(t.depts)}<div class="sh-depts">` +
+        `<button type="button" class="sh-dept" data-dept="pep"><span class="sh-dept-copy"><small>${pep.length} ${esc(t.items)}</small><strong>${esc(t.pep[0])}</strong><em>${esc(t.pep[1])}</em><span class="sh-dept-cta">${esc(t.see)} ${ICON.arrow.replace('<svg', '<svg width="14" height="14"')}</span></span>${pepImg ? `<img src="${esc(pepImg)}" alt="" loading="lazy">` : ''}</button>` +
+        `<button type="button" class="sh-dept" data-dept="cos"><span class="sh-dept-copy"><small>${cos.length} ${esc(t.items)}</small><strong>${esc(t.cos[0])}</strong><em>${esc(t.cos[1])}</em><span class="sh-dept-cta">${esc(t.see)} ${ICON.arrow.replace('<svg', '<svg width="14" height="14"')}</span></span>${cosImg ? `<img src="${esc(cosImg)}" alt="" loading="lazy">` : ''}</button>` +
+      `</div></div>` +
+      (offers.length ? `<div class="sh-block">${head(t.offers, t.offersSub)}${row(offers)}</div>` : '') +
+      `<div class="sh-block">${head(t.best, t.bestSub, seeAll('data-dept="pep"'))}${row(best)}</div>` +
+      `<div class="sh-block">${head(t.brands, t.brandsSub)}<div class="sh-brands">${cats.filter(c => c.id !== 'cosmeticos').map(c => { const n = all.filter(p => p.category === c.id).length; const label = getCategoryLabel(c); return `<button type="button" class="sh-brand" data-shop-brand="${esc(c.id)}">${brandLogoHtml(c.id, label)}<strong>${esc(label)}</strong><span class="sh-brand-n">${n} ${esc(n === 1 ? t.item : t.items)}</span></button>`; }).join('')}</div></div>` +
+      (typeOrder.length ? `<div class="sh-block">${head(t.types, t.typesSub, seeAll('data-dept="cos"'))}<div class="sh-types">${typeOrder.map(k => { const ex = byType[k].find(p => /egondola|^images\//.test(img(p))) || byType[k][0]; return `<button type="button" class="sh-type" data-sh-type="${k}"><img src="${esc(img(ex))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span><strong>${esc(typeNames[k] || k)}</strong><span>${byType[k].length} ${esc(t.items)}</span></span></button>`; }).join('')}</div></div>` : '') +
+      (cosBest.length ? `<div class="sh-block">${head(t.cosBest, t.cosBestSub, seeAll('data-dept="cos"'))}${row(cosBest)}</div>` : '');
+    allTitle.innerHTML = `<div><h2>${esc(t.allTitle)}</h2></div>`;
+    home.querySelectorAll('.sh-row-wrap').forEach(setupRow);
+  }
+  const DTYPES = {
+    pt: { serum: 'Séruns e ampolas', creme: 'Cremes', protetor: 'Protetor solar', mascara: 'Máscaras faciais', limpeza: 'Limpeza', tonico: 'Tônicos, pads e mists', olhos: 'Olhos', maquiagem: 'BB cream', cabelo: 'Cabelo', kit: 'Kits' },
+    en: { serum: 'Serums & ampoules', creme: 'Creams', protetor: 'Sunscreen', mascara: 'Face masks', limpeza: 'Cleansing', tonico: 'Toners, pads & mists', olhos: 'Eyes', maquiagem: 'BB cream', cabelo: 'Hair', kit: 'Kits' },
+    es: { serum: 'Sérums y ampollas', creme: 'Cremas', protetor: 'Protector solar', mascara: 'Mascarillas', limpeza: 'Limpieza', tonico: 'Tónicos, pads y brumas', olhos: 'Ojos', maquiagem: 'BB cream', cabelo: 'Cabello', kit: 'Kits' }
+  };
+  function setupRow(w) {
+    const r = w.querySelector('.sh-row'), prev = w.querySelector('.prev'), next = w.querySelector('.next');
+    const upd = () => { prev.disabled = r.scrollLeft < 8; next.disabled = r.scrollLeft + r.clientWidth >= r.scrollWidth - 8; };
+    prev.addEventListener('click', () => r.scrollBy({ left: -r.clientWidth * .9, behavior: 'smooth' }));
+    next.addEventListener('click', () => r.scrollBy({ left: r.clientWidth * .9, behavior: 'smooth' }));
+    r.addEventListener('scroll', upd, { passive: true }); upd();
+  }
+  home.addEventListener('click', e => {
+    const pb = e.target.closest('[data-sh-product]');
+    if (pb) {
+      const p = products.find(x => x.id === Number(pb.dataset.shProduct));
+      if (!p) return;
+      currentCat = p.category; renderCatBar(); renderProducts();
+      setTimeout(() => openModal(p.id), 60);
+      return;
+    }
+    const tb = e.target.closest('[data-sh-type]');
+    if (tb && window.buyclubGoDept) { window.buyclubGoDept('cos'); window.buyclubSetCosType && window.buyclubSetCosType(tb.dataset.shType); }
+  });
+  render();
+  if (typeof setLang === 'function') { const _s = setLang; setLang = function () { _s.apply(this, arguments); render(); }; }
 })();
 </script>
 </body>
