@@ -8550,7 +8550,7 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
   const L = () => (typeof currentLang !== 'undefined' && DT[currentLang]) ? DT[currentLang] : DT.pt;
   const TN = id => `https://assets-terranova.egondola.app/v1/for_${id}_g.png`;
   const OF = f => `https://cdn.shopify.com/s/files/1/0760/4450/1318/collections/${f}`;
-  const LOGO_SCALE = { 'Armaf': 1.12, 'Fino': 1, 'Bidaya': 1 };
+  const LOGO_SCALE = { 'Armaf': 2.1, 'Fino': 1, 'Bidaya': 1 };
   const logoScale = (b, src) => LOGO_SCALE[b] != null ? LOGO_SCALE[b] : /\/0760\/4450\/1318\/collections\//.test(src) ? 2.3 : /assets-terranova\.egondola\.app\/v1\/for_/.test(src) ? 1.9 : 1;
   const BADGE_LOGOS = {
     'OMG': TN(4), 'Kerasys': TN(8), 'Fino': TN(408), 'Lilyeve': TN(410), 'Tree Hut': TN(54), 'TirTir': TN(177), 'Dr. Althea': TN(380), 'Medicube': TN(151),
