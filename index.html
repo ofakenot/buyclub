@@ -8515,6 +8515,7 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
 .brand-logo-img { display: grid; place-items: center; width: 100%; height: 2.6rem; overflow: hidden; }
 .brand-logo-img img { display: block; width: 100%; height: 2.6rem; object-fit: contain; }
 .brand-logo-img img.zoom { transform: scale(2.3); }
+.brand-logo-img img.zoom[src*='assets-terranova'] { transform: scale(1.9); }
 .brand-logo-img.txt { font-size: .74rem; font-weight: 800; letter-spacing: .02em; color: var(--text); text-align: center; line-height: 1.1; }
 .brand-logo-img.all svg { width: 22px; height: 22px; }
 .brand-logo span.n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: .6rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
@@ -8547,7 +8548,7 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
   const L = () => (typeof currentLang !== 'undefined' && DT[currentLang]) ? DT[currentLang] : DT.pt;
   const TN = id => `https://assets-terranova.egondola.app/v1/for_${id}_g.png`;
   const OF = f => `https://cdn.shopify.com/s/files/1/0760/4450/1318/collections/${f}`;
-  const isZoom = src => /\/0760\/4450\/1318\/collections\//.test(src);
+  const isZoom = src => /\/0760\/4450\/1318\/collections\/|assets-terranova\.egondola\.app\/v1\/for_/.test(src);
   const BADGE_LOGOS = {
     'OMG': TN(4), 'Kerasys': TN(8), 'Fino': TN(408), 'Lilyeve': TN(410), 'Tree Hut': TN(54), 'TirTir': TN(177), 'Dr. Althea': TN(380), 'Medicube': TN(151),
     'Round Lab': TN(162), 'Celimax': TN(205), 'Jumiso': TN(19), 'Anua': TN(325), 'Sungboon Editor': 'https://assets-terranova.egondola.app/v1/for_412_g.jpg', 'Arencia': TN(406),
