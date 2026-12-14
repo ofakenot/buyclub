@@ -179,13 +179,13 @@ function renderAgentCard() {
     <div id="agentTask" style="font-weight:700;margin-top:3px">${esc(a.task)}</div>
     <div style="margin-top:10px;font-size:.78rem;color:#64748b">${agentPurpose(a)}</div>`;
   card.innerHTML = html;
-  card.querySelector('.x').onclick = () => { card.classList.remove('show'); cardAgent = null; };
+  card.querySelector('.x').onclick = () => { card.classList.remove('show'); cardAgent = null; wh.deselect(); };
 }
 function agentPurpose(a) {
-  if (a.id === 'CW') return 'Chefe do estoque. Percorre todos os setores inspecionando as prateleiras e acompanha as metas.';
-  if (a.id === 'IK') return 'Chefe do estoque. Confere os pedidos que chegam pela esteira e libera os caminhões na expedição.';
-  if (a.kind === 'forklift') return 'Traz paletes do recebimento e repõe cada setor, para o estoque nunca acabar.';
-  return `Separa os produtos de ${SECTOR[a.sector].name} nas prateleiras e coloca as caixas na esteira de expedição.`;
+  if (a.id === 'CW') return 'Chefe e sócio. Fica na sala de reunião com o IK definindo metas, clínicas parceiras e promoções, e apresenta os resultados na TV.';
+  if (a.id === 'IK') return 'Chefe e sócio. Fica na sala de reunião com o CW acompanhando pedidos, reposição e entregas, e liga para as clínicas parceiras.';
+  if (a.kind === 'forklift') return 'Pega os paletes montados pelo robô do recebimento e repõe o fim de cada corredor, para o estoque nunca acabar.';
+  return `Separa os produtos de ${SECTOR[a.sector].name} nas prateleiras e leva as caixas até a esteira que vai para as docas de expedição.`;
 }
 function renderTeam(agents) {
   $('#teamCount').textContent = `${agents.length} pessoas`;
@@ -202,7 +202,7 @@ $('#viewBar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mode) { $$('#viewBar [data-mode]').forEach(x => x.classList.toggle('on', x === b)); wh.setMode(b.dataset.mode); }
 });
-let labelsOn = true; $('#tLabels').classList.add('on');
+let labelsOn = false;
 $('#tLabels').onclick = () => { labelsOn = !labelsOn; $('#tLabels').classList.toggle('on', labelsOn); wh.toggleLabels(labelsOn); };
 const speeds = [1, 2, 4]; let si = 0;
 $('#tSpeed').onclick = () => { si = (si + 1) % speeds.length; wh.setSpeed(speeds[si]); $('#tSpeed').textContent = speeds[si] + '×'; };

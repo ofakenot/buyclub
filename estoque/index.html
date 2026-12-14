@@ -144,6 +144,41 @@ td{padding:.5rem .4rem;border-bottom:1px solid var(--line);vertical-align:middle
 @keyframes sp{to{transform:rotate(360deg)}}
 .loading p{margin:0;text-align:center;font-size:.8rem;color:var(--muted);font-weight:600}
 .mobile-toggle{display:none}
+/* ===== Tema escuro (vidro iOS escuro, como a referência) ===== */
+:root{
+  --bg:#0d1117; --ink:#e5e7eb; --muted:#94a3b8; --line:rgba(255,255,255,.09);
+  --glass:rgba(17,22,32,.58); --glass-strong:rgba(17,22,32,.9); --glass-border:rgba(255,255,255,.1);
+  --shadow:0 12px 40px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.06) inset;
+  --blue:#3b82f6; --green:#22c55e;
+}
+.tabs,.seg{background:rgba(255,255,255,.06)}
+.tab,.seg button,.br{color:#cbd5e1}
+.tab.on,.seg button.on{background:rgba(255,255,255,.16);color:#fff;box-shadow:none}
+.search,.f input,.f select,.f textarea{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:var(--ink)}
+.f select option{background:#111827}
+.sec-h,.res button{background:rgba(255,255,255,.06)}
+.sec-h:hover,.res button:hover,.br:hover,.br.on,.member:hover{background:rgba(255,255,255,.12);color:#fff}
+.ib{background:rgba(255,255,255,.08);color:#e2e8f0}
+.ib.on{background:var(--blue);color:#fff}
+.mini{border:1px solid rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.stats{color:#94a3b8}
+.card .x{background:rgba(255,255,255,.1);color:#fff}
+.card .ph{border-color:rgba(255,255,255,.1)}
+.chip{background:rgba(255,255,255,.08);color:#cbd5e1}
+.btn{background:#f8fafc;color:#0f172a}
+.btn.lt{background:rgba(255,255,255,.08);color:var(--ink);border-color:rgba(255,255,255,.12)}
+.btn.red{background:rgba(239,68,68,.15);color:#f87171}
+.bar .t,.prog{background:rgba(255,255,255,.08)}
+.f label{color:#94a3b8}
+.mode.compra{background:rgba(59,130,246,.18);color:#93c5fd}.mode.parceria{background:rgba(168,85,247,.18);color:#d8b4fe}
+.modal{background:rgba(0,0,0,.45)}
+.lbl{background:rgba(15,20,30,.82);border-color:rgba(255,255,255,.14);color:#f8fafc;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.lbl small{color:#cbd5e1}
+.spin{border-color:rgba(255,255,255,.1);border-top-color:var(--blue)}
+@media print{
+  :root{--ink:#0f172a;--muted:#64748b;--line:rgba(15,23,42,.1)}
+  body{color:#0f172a}
+}
 @media (max-width:900px){
   .g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3,.g2{grid-template-columns:1fr}
   .value .l{display:none}
