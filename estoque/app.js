@@ -87,7 +87,9 @@ async function boot() {
     container: $('#scene'), labelsEl: $('#labels'), miniEl: $('#mini'),
     onSelect: showSelection, onAgents: renderTeam, onStats: renderStats,
   });
-  await wh.init(products);
+  window.bcWarehouse = wh;
+  await wh.init(products, { dayMode: dayMode });
+  updateDayBtn();
   renderTree(); renderTopValue(); renderTeam(wh.agents);
   setTimeout(() => $('#loading').classList.add('out'), 200);
   setInterval(refreshCatalog, 3 * 60 * 1000);
@@ -126,7 +128,7 @@ function renderTree(filter = '') {
   tree.innerHTML = SECTORS.map(s => {
     const list = products.filter(p => p.sector === s.id);
     const brands = {}; list.forEach(p => brands[p.brand] = (brands[p.brand] || 0) + 1);
-    return `<div class="sec"><button class="sec-h" data-sec="${s.id}"><span class="dot" style="background:${s.color}"></span>${s.name}<span class="n">${list.length} caixas</span></button>
+    return `<div class="sec"><button class="sec-h" data-sec="${s.id}"><span class="dot" style="background:${s.color}"></span>${s.name}<span class="n">${list.length} produtos</span></button>
       <div class="brands">${Object.entries(brands).sort((a, b) => a[0].localeCompare(b[0], 'pt')).map(([b, n]) => `<button class="br" data-sec="${s.id}" data-brand="${esc(b)}"><span>${esc(b)}</span><span>${n}</span></button>`).join('')}</div></div>`;
   }).join('');
 }
@@ -146,9 +148,9 @@ $('#search').addEventListener('input', e => {
 $('#results').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (!b) return; wh.selectProduct(+b.dataset.id); if (innerWidth <= 760) $('#side').classList.remove('open'); });
 
 // Selection card
-let cardAgent = null;
+let cardAgent = null, cardObj = null;
 function showSelection(sel) {
-  const card = $('#card'); cardAgent = null;
+  const card = $('#card'); cardAgent = null; cardObj = null;
   if (!sel) { card.classList.remove('show'); return; }
   if (sel.kind === 'product') {
     const p = sel.product, s = SECTOR[p.sector];
@@ -158,13 +160,20 @@ function showSelection(sel) {
       <span class="chip"><span class="dot" style="background:${s.color}"></span>${s.name}</span><span class="chip">${esc(p.brand)}</span>${sel.moving ? '<span class="chip" style="background:rgba(34,197,94,.15);color:#15803d">Na esteira</span>' : ''}
       <h3>${esc(p.name)}</h3>
       <div class="price">${p.price ? fmtBRL(p.price) : 'Sob consulta'}${p.price ? `<small>${fmtUSD(p.price)} · cotação ${Store.s.rate.toFixed(2).replace('.', ',')}</small>` : '<small>Preço a consultar no site</small>'}</div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.8rem;color:#475569"><span class="inf">∞</span> Em estoque, sempre disponível · caixa #${p.id}</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.8rem;color:#475569"><span class="inf">∞</span> Em estoque, sempre disponível · caixa #${p.id}${sel.code ? ` · endereço ${esc(sel.code)}` : ''}</div>
       <div class="row"><button class="btn" data-act="out">Registrar saída</button><a class="btn lt" href="../?produto=${p.id}" target="_blank" rel="noopener">Ver no site</a></div>`;
     card.querySelector('[data-act=out]').onclick = () => openMovement({ productId: p.id });
+  } else if (sel.kind === 'object') {
+    const o = sel.info; cardObj = o;
+    card.innerHTML = `<button class="x" aria-label="Fechar">×</button>
+      <span class="chip">${esc(o.type || 'Equipamento')}</span>
+      <h3>${esc(o.title)}</h3>
+      <div style="font-size:.84rem;line-height:1.45;color:#475569;margin-top:4px">${esc(o.desc || '')}</div>
+      ${o.status ? `<div style="margin-top:10px;font-size:.7rem;font-weight:800;letter-spacing:.12em;color:#64748b;text-transform:uppercase">Agora</div><div id="objStatus" style="font-weight:700;margin-top:3px"><span class="chip" style="background:rgba(34,197,94,.14);color:#15803d">● ${esc(o.status())}</span></div>` : ''}`;
   } else {
     cardAgent = sel.agent; renderAgentCard();
   }
-  card.querySelector('.x').onclick = () => { card.classList.remove('show'); wh.deselect(); cardAgent = null; };
+  card.querySelector('.x').onclick = () => { card.classList.remove('show'); wh.deselect(); cardAgent = null; cardObj = null; };
   card.classList.add('show');
 }
 function renderAgentCard() {
@@ -191,6 +200,7 @@ function renderTeam(agents) {
   $('#teamCount').textContent = `${agents.length} pessoas`;
   $('#teamList').innerHTML = agents.map(a => `<button class="member" data-agent="${a.id}"><span class="av" style="background:${a.color}">${esc(a.initials)}</span><span><b>${esc(a.name)} · <span style="font-weight:600;color:#64748b">${esc(a.role)}</span></b><small>${esc(a.task)}</small></span></button>`).join('');
   if (cardAgent) { const el = $('#agentTask'); if (el) el.textContent = cardAgent.task; }
+  if (cardObj && cardObj.status) { const el = $('#objStatus .chip'); if (el) el.textContent = '● ' + cardObj.status(); }
 }
 $('#teamList').addEventListener('click', e => { const b = e.target.closest('[data-agent]'); if (b) { wh.focusAgent(b.dataset.agent); $('#team').classList.remove('open'); } });
 function renderStats(s) {
@@ -202,6 +212,10 @@ $('#viewBar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mode) { $$('#viewBar [data-mode]').forEach(x => x.classList.toggle('on', x === b)); wh.setMode(b.dataset.mode); }
 });
+let dayMode = localStorage.getItem('bcEstoque.dn') === 'day' ? 'day' : 'night';
+function updateDayBtn() { const b = $('#tDay'); if (!b) return; b.classList.toggle('on', dayMode === 'day'); b.title = dayMode === 'day' ? 'Mudar para noite' : 'Mudar para dia'; b.innerHTML = dayMode === 'day' ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'; }
+$('#tDay').onclick = () => { dayMode = dayMode === 'day' ? 'night' : 'day'; localStorage.setItem('bcEstoque.dn', dayMode); if (wh) wh.setDayNight(dayMode); updateDayBtn(); };
+updateDayBtn();
 let labelsOn = false;
 $('#tLabels').onclick = () => { labelsOn = !labelsOn; $('#tLabels').classList.toggle('on', labelsOn); wh.toggleLabels(labelsOn); };
 const speeds = [1, 2, 4]; let si = 0;
