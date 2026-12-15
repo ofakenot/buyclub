@@ -3440,8 +3440,8 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
         mesh, start: sts[0] ? sts[0].pickPos.clone() : new THREE.Vector3(state.XL, 0, 0), plan: planWorker, stations: sts });
     }
     const m = state.meeting;
-    const cw = { id: 'CW', kind: 'boss', name: 'CW', role: 'Chefe · sócio', color: '#0ea5e9', initials: 'CW', mesh: makePerson({ avatar: 'Business_Male_03', boss: true, shirt: 0x0f172a, pants: 0x111827, skin: SKINS[1], hair: 0x1a1a1a, tie: 0x0ea5e9 }), plan: planBoss };
-    const ik = { id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ avatar: 'Business_Male_02', boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), plan: planBoss };
+    const cw = { id: 'CW', kind: 'boss', name: 'CW', role: 'Chefe · sócio', color: '#0ea5e9', initials: 'CW', mesh: makePerson({ avatar: 'CW_Custom', boss: true, shirt: 0x0f172a, pants: 0x111827, skin: SKINS[1], hair: 0x1a1a1a, tie: 0x0ea5e9 }), plan: planBoss };
+    const ik = { id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ avatar: 'IK_Custom', boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), plan: planBoss };
     for (const b of [cw, ik]) { const s = seatOf(b); b.start = s ? s.pos.clone() : new THREE.Vector3(); addAgent(b); if (s) b.mesh.rotation.y = s.yaw; }
     addStaff();
     const teo = state.teoMesh;
@@ -3492,7 +3492,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       T.shL = -.35; T.elL = -.9; T.shLz = .1;
       T.headY = Math.sin(k * .7) * .55; T.spineY = Math.sin(k * .7) * .12;
     } else if (pose === 'guard') {
-      T.shL = T.shR = -.28; T.elL = T.elR = -1.1; T.shLz = .3; T.shRz = -.3; T.hipL = -.04; T.hipR = .04;
+      T.shL = T.shR = .04; T.elL = T.elR = -.12; T.shLz = -.05; T.shRz = .05; T.hipL = -.04; T.hipR = .04;
       T.headY = Math.sin(k * .35 + id) * .5; T.headX = -.03; T.spineX = -.02;
     } else if (pose === 'phone') {
       T.shR = -.55; T.shRz = .62; T.elR = -2.35; T.handR = -.3;
