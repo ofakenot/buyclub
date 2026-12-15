@@ -265,6 +265,75 @@ function makeRobotArm() {
   g.userData.parts = { turn, a1, a2, wrist, held };
   return g;
 }
+// ---------- realistic people: Microsoft Rocketbox avatars (MIT), driven by the same joints as the simple rig ----------
+const AV = { cache: {}, loader: null, list: [] };
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
+function loadAvatar(file) {
+  if (!AV.cache[file]) {
+    AV.loader = AV.loader || new THREE.GLTFLoader();
+    AV.cache[file] = new Promise((res, rej) => AV.loader.load(new URL('people/' + file + '.glb', import.meta.url).href, g => res(g.scene), undefined, rej));
+  }
+  return AV.cache[file];
+}
+// rotation of obj expressed in the space of root
+function rotIn(obj, root, out) {
+  out.identity();
+  for (let o = obj; o && o !== root; o = o.parent) out.premultiply(o.quaternion);
+  return out;
+}
+function attachAvatar(person, file, height = 1.76) {
+  loadAvatar(file).then(src => {
+    const model = THREE.cloneSkinned(src);
+    const P = person.userData.parts, g = person;
+    const holder = new THREE.Group(); holder.add(model);
+    const bones = {}; model.traverse(o => { if (o.isBone) bones[o.name] = o; if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.userData.noMerge = true; if (o.material) o.material.metalness = 0; } });
+    const B = n => bones['Bip01_' + n.replace(' ', '_')] || bones['Bip01 ' + n];
+    if (!B('Pelvis') || !B('Head')) return;
+    // face +z: eyes are in front of the head
+    model.updateMatrixWorld(true);
+    const head = B('Head').getWorldPosition(new THREE.Vector3()), eye = (B('LEye') || B('Head')).getWorldPosition(new THREE.Vector3()).add((B('REye') || B('Head')).getWorldPosition(new THREE.Vector3())).multiplyScalar(.5);
+    model.rotation.y = -Math.atan2(eye.x - head.x, eye.z - head.z);
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model, true), s = height / Math.max(.5, box.max.y - box.min.y);
+    holder.scale.setScalar(s); holder.position.set(-(box.max.x + box.min.x) / 2 * s, -box.min.y * s, -(box.max.z + box.min.z) / 2 * s);
+    P.rig.add(holder); g.updateMatrixWorld(true);
+    // arms down: the avatars come in T-pose, the simple rig rests with arms hanging
+    const toG = new THREE.Matrix4();
+    for (const side of ['L', 'R']) {
+      const up = B(side + '_UpperArm'), fo = B(side + '_Forearm'); if (!up || !fo) continue;
+      g.updateMatrixWorld(true); toG.copy(g.matrixWorld).invert();
+      const a = up.getWorldPosition(new THREE.Vector3()).applyMatrix4(toG), b = fo.getWorldPosition(new THREE.Vector3()).applyMatrix4(toG);
+      const dir = b.sub(a).normalize(), tgt = new THREE.Vector3(Math.sign(dir.x) * .13, -1, .02).normalize();
+      const qd = new THREE.Quaternion().setFromUnitVectors(dir, tgt);
+      const cur = rotIn(up, g, new THREE.Quaternion()), par = rotIn(up.parent, g, new THREE.Quaternion());
+      up.quaternion.copy(par.invert().multiply(qd.multiply(cur)));
+    }
+    g.updateMatrixWorld(true); toG.copy(g.matrixWorld).invert();
+    // map procedural joints to bones on the same side of the body
+    const xOf = b => b.getWorldPosition(new THREE.Vector3()).applyMatrix4(toG).x;
+    const sidePick = (n, neg) => { const l = B('L_' + n), r = B('R_' + n); if (!l || !r) return null; return (xOf(l) < xOf(r)) === neg ? l : r; };
+    const pairs = [['spine', B('Spine')], ['head', B('Head')],
+      ['hipL', sidePick('Thigh', true)], ['kneeL', sidePick('Calf', true)], ['hipR', sidePick('Thigh', false)], ['kneeR', sidePick('Calf', false)],
+      ['shL', sidePick('UpperArm', true)], ['elL', sidePick('Forearm', true)], ['handL', sidePick('Hand', true)],
+      ['shR', sidePick('UpperArm', false)], ['elR', sidePick('Forearm', false)], ['handR', sidePick('Hand', false)]].filter(p => p[1] && P[p[0]]);
+    const map = pairs.map(([k, bone]) => ({ joint: P[k], bone, rest: rotIn(bone, g, new THREE.Quaternion()) }));
+    // hide the simple body, keep the joints (they drive the avatar) and the carried box
+    const keep = new Set(); holder.traverse(o => keep.add(o)); P.carry.traverse(o => keep.add(o));
+    g.traverse(o => { if (o.isMesh && !keep.has(o)) { o.visible = false; o.userData.hiddenBody = true; } });
+    AV.list.push({ g, map });
+  }).catch(e => console.warn('avatar', file, e));
+}
+function updateAvatars() {
+  for (const a of AV.list) {
+    if (!a.g.parent) continue;
+    for (const m of a.map) {
+      rotIn(m.joint, a.g, _q1);            // joint rotation away from its rest (rest = no rotation)
+      _q1.multiply(m.rest);                 // target bone rotation in body space
+      rotIn(m.bone.parent, a.g, _q2).invert();
+      m.bone.quaternion.copy(_q2.multiply(_q1));
+    }
+  }
+}
 
 // ---------- People: real adult proportions (pelvis, spine, neck, upper and lower arms, hands, feet) ----------
 const SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
@@ -354,6 +423,7 @@ function makePerson(o = {}) {
   if (o.tablet) { const t = mesh(new THREE.BoxGeometry(.18, .25, .012), glassM(), 0, -.06, .04); t.rotation.x = -.4; handL.add(t); }
   const carry = new THREE.Group(); carry.position.set(0, .12, .36); carry.visible = false; spine.add(carry);
   g.userData.parts = { rig, pelvis, spine, hipL, hipR, kneeL, kneeR, shL, shR, elL, elR, handL, handR, head, carry };
+  if (o.avatar) attachAvatar(g, o.avatar, o.height);
   return g;
 }
 function poseSit(p, k = 1) {
@@ -434,7 +504,7 @@ function makeForklift(color = C.safety) {
   for (const s of [-1, 1]) { wheel(g, s * .5, .28, .42, .28, .24, wheels); wheel(g, s * .46, .22, -.66, .22, .18, wheels); }
   for (const s of [-1, 1]) add(new THREE.BoxGeometry(.06, .2, .6), body, s * .56, .58, .42, false);
   addSensors(g, 1.1, 1.0);
-  const driver = makePerson({ shirt: 0x1f2937, vest: 0xff7a00, helmet: 0xfacc15, skin: SKINS[1], gloves: true });
+  const driver = makePerson({ avatar: 'Construction_Male_06', shirt: 0x1f2937, vest: 0xff7a00, helmet: 0xfacc15, skin: SKINS[1], gloves: true });
   poseSit(driver); poseArms(driver, -.9, -.45, .12); driver.position.set(0, .45, -.32); g.add(driver);
   g.userData.parts = { forks, load, driver, beacon, lift: forks, liftDown: .12, liftUp: .42, reach: 1.48, wheels, steer };
   return g;
@@ -752,7 +822,7 @@ function makePalletJack() {
   lift.add(mesh(new THREE.BoxGeometry(.7, .32, .06), steel, 0, .2, 0));
   for (const x of [-.28, .28]) { lift.add(mesh(new THREE.BoxGeometry(.16, .06, 1.15), steel, x, .04, .6)); const w = mesh(new THREE.CylinderGeometry(.04, .04, .12, 8), rubber(), x, .04, 1.1); w.rotation.z = Math.PI / 2; lift.add(w); }
   const load = new THREE.Group(); load.position.set(0, 0, .93); lift.add(load);
-  const op = makePerson({ shirt: 0x1f2937, vest: C.orange, helmet: 0xf8fafc, skin: SKINS[2], pants: 0x27303f, gloves: true });
+  const op = makePerson({ avatar: 'Construction_Male_05', shirt: 0x1f2937, vest: C.orange, helmet: 0xf8fafc, skin: SKINS[2], pants: 0x27303f, gloves: true });
   op.position.set(0, .15, -.9); g.add(op);
   poseArms(op, -.62, -.55, .1); op.userData.parts.spine.rotation.x = .05;
   addSensors(g, .45, 1.2);
@@ -3324,15 +3394,15 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
 
   // ---------- office, control room and security staff ----------
   const STAFF = [
-    { post: 'office0', id: 's-carla', name: 'Carla', role: 'Financeiro', place: 'Escritório', color: '#14b8a6', shirt: 0x7c3aed, skin: SKINS[4], hair: 0x5b3a1e, tasks: ['Conferindo os pagamentos do Mercado Pago', 'Lançando notas no financeiro', 'Conciliando o caixa do dia'], call: 'Falando com o banco', purpose: 'Cuida do financeiro: confere pagamentos, notas e o caixa do dia.' },
-    { post: 'office1', id: 's-rafael', name: 'Rafael', role: 'Pedidos', place: 'Escritório', color: '#6366f1', shirt: 0x0e7490, skin: SKINS[2], hair: 0x111111, tasks: ['Separando os pedidos do site', 'Gerando etiquetas de envio', 'Conferindo pedidos pagos'], call: 'Confirmando um pedido com o cliente', purpose: 'Recebe os pedidos do site e libera a separação e as etiquetas de envio.' },
-    { post: 'office3', id: 's-juliana', name: 'Juliana', role: 'Atendimento às clínicas', place: 'Escritório', color: '#ec4899', shirt: 0xbe185d, skin: SKINS[0], hair: 0x2b1a0e, tasks: ['Respondendo clínicas no WhatsApp', 'Enviando tabela de preços', 'Cadastrando uma clínica nova'], call: 'Em ligação com uma clínica parceira', purpose: 'Atende as clínicas parceiras: dúvidas, tabelas de preço e novos cadastros.' },
-    { post: 'office5', id: 's-felipe', name: 'Felipe', role: 'Notas fiscais', place: 'Escritório', color: '#f97316', shirt: 0x334155, skin: SKINS[1], hair: 0x3b2314, beard: true, tasks: ['Emitindo notas fiscais', 'Conferindo o estoque no sistema', 'Arquivando documentos'], call: 'Falando com a contabilidade', purpose: 'Emite as notas fiscais e confere o estoque no sistema.' },
-    { post: 'control0', id: 's-marcos', name: 'Marcos', role: 'Controle das máquinas', place: 'Sala de controle', color: '#0ea5e9', shirt: 0x1e3a8a, skin: SKINS[3], hair: 0x111111, tasks: ['Monitorando os transelevadores', 'Acompanhando as esteiras', 'Checando alarmes das máquinas'], call: 'Falando com a manutenção', purpose: 'Monitora transelevadores, esteiras e robôs pelas telas da sala de controle.' },
-    { post: 'control1', id: 's-patricia', name: 'Patrícia', role: 'Controle das docas', place: 'Sala de controle', color: '#22c55e', shirt: 0x166534, skin: SKINS[0], hair: 0x111111, tasks: ['Agendando caminhões nas docas', 'Acompanhando o carregamento', 'Atualizando o painel de entregas'], call: 'Falando com a transportadora', purpose: 'Agenda os caminhões e acompanha o carregamento nas docas.' },
-    { post: 'control2', id: 's-gustavo', name: 'Gustavo', role: 'Câmeras e segurança', place: 'Sala de controle', color: '#a855f7', shirt: 0x1f2937, skin: SKINS[1], hair: 0x2b1a0e, tasks: ['Olhando as câmeras do galpão', 'Conferindo o acesso das portas', 'Revisando a ronda da noite'], call: 'Falando com os seguranças pelo rádio', purpose: 'Acompanha as câmeras e o controle de acesso do galpão.' },
-    { post: 'guard0', id: 'g-roberto', name: 'Roberto', role: 'Segurança', place: 'Porta da sala de reunião', color: '#64748b', guard: true, skin: SKINS[3], hair: 0x111111, purpose: 'Segurança na porta da sala de reunião do CW e do IK: controla quem entra.' },
-    { post: 'guard1', id: 'g-sergio', name: 'Sérgio', role: 'Segurança', place: 'Porta da sala de reunião', color: '#475569', guard: true, skin: SKINS[1], hair: 0x1a1a1a, beard: true, purpose: 'Segurança na porta da sala de reunião do CW e do IK: controla quem entra.' },
+    { post: 'office0', avatar: 'Business_Female_03', height: 1.66,  id: 's-carla', name: 'Carla', role: 'Financeiro', place: 'Escritório', color: '#14b8a6', shirt: 0x7c3aed, skin: SKINS[4], hair: 0x5b3a1e, tasks: ['Conferindo os pagamentos do Mercado Pago', 'Lançando notas no financeiro', 'Conciliando o caixa do dia'], call: 'Falando com o banco', purpose: 'Cuida do financeiro: confere pagamentos, notas e o caixa do dia.' },
+    { post: 'office1', avatar: 'Business_Male_01',  id: 's-rafael', name: 'Rafael', role: 'Pedidos', place: 'Escritório', color: '#6366f1', shirt: 0x0e7490, skin: SKINS[2], hair: 0x111111, tasks: ['Separando os pedidos do site', 'Gerando etiquetas de envio', 'Conferindo pedidos pagos'], call: 'Confirmando um pedido com o cliente', purpose: 'Recebe os pedidos do site e libera a separação e as etiquetas de envio.' },
+    { post: 'office3', avatar: 'Business_Female_01', height: 1.66,  id: 's-juliana', name: 'Juliana', role: 'Atendimento às clínicas', place: 'Escritório', color: '#ec4899', shirt: 0xbe185d, skin: SKINS[0], hair: 0x2b1a0e, tasks: ['Respondendo clínicas no WhatsApp', 'Enviando tabela de preços', 'Cadastrando uma clínica nova'], call: 'Em ligação com uma clínica parceira', purpose: 'Atende as clínicas parceiras: dúvidas, tabelas de preço e novos cadastros.' },
+    { post: 'office5', avatar: 'Business_Male_05',  id: 's-felipe', name: 'Felipe', role: 'Notas fiscais', place: 'Escritório', color: '#f97316', shirt: 0x334155, skin: SKINS[1], hair: 0x3b2314, beard: true, tasks: ['Emitindo notas fiscais', 'Conferindo o estoque no sistema', 'Arquivando documentos'], call: 'Falando com a contabilidade', purpose: 'Emite as notas fiscais e confere o estoque no sistema.' },
+    { post: 'control0', avatar: 'Business_Male_06',  id: 's-marcos', name: 'Marcos', role: 'Controle das máquinas', place: 'Sala de controle', color: '#0ea5e9', shirt: 0x1e3a8a, skin: SKINS[3], hair: 0x111111, tasks: ['Monitorando os transelevadores', 'Acompanhando as esteiras', 'Checando alarmes das máquinas'], call: 'Falando com a manutenção', purpose: 'Monitora transelevadores, esteiras e robôs pelas telas da sala de controle.' },
+    { post: 'control1', avatar: 'Business_Female_04', height: 1.66,  id: 's-patricia', name: 'Patrícia', role: 'Controle das docas', place: 'Sala de controle', color: '#22c55e', shirt: 0x166534, skin: SKINS[0], hair: 0x111111, tasks: ['Agendando caminhões nas docas', 'Acompanhando o carregamento', 'Atualizando o painel de entregas'], call: 'Falando com a transportadora', purpose: 'Agenda os caminhões e acompanha o carregamento nas docas.' },
+    { post: 'control2', avatar: 'Business_Male_04',  id: 's-gustavo', name: 'Gustavo', role: 'Câmeras e segurança', place: 'Sala de controle', color: '#a855f7', shirt: 0x1f2937, skin: SKINS[1], hair: 0x2b1a0e, tasks: ['Olhando as câmeras do galpão', 'Conferindo o acesso das portas', 'Revisando a ronda da noite'], call: 'Falando com os seguranças pelo rádio', purpose: 'Acompanha as câmeras e o controle de acesso do galpão.' },
+    { post: 'guard0', avatar: 'Security_Male_01',  id: 'g-roberto', name: 'Roberto', role: 'Segurança', place: 'Porta da sala de reunião', color: '#64748b', guard: true, skin: SKINS[3], hair: 0x111111, purpose: 'Segurança na porta da sala de reunião do CW e do IK: controla quem entra.' },
+    { post: 'guard1', avatar: 'Police_Male_04',  id: 'g-sergio', name: 'Sérgio', role: 'Segurança', place: 'Porta da sala de reunião', color: '#475569', guard: true, skin: SKINS[1], hair: 0x1a1a1a, beard: true, purpose: 'Segurança na porta da sala de reunião do CW e do IK: controla quem entra.' },
   ];
   function planStaff(a) {
     const p = state.posts && state.posts[a.post]; if (!p) { a.queue.push({ wait: 5, task: 'Trabalhando' }); return; }
@@ -3349,29 +3419,29 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     for (const s of STAFF) {
       const p = state.posts && state.posts[s.post]; if (!p) continue;
       const mesh = s.guard
-        ? makePerson({ boss: true, shirt: 0x0b0d10, pants: 0x0b0d10, shoes: 0x050505, tie: 0x0b0d10, skin: s.skin, hair: s.hair, beard: s.beard })
-        : makePerson({ shirt: s.shirt, pants: 0x1f2937, skin: s.skin, hair: s.hair, beard: s.beard });
+        ? makePerson({ avatar: s.avatar, boss: true, shirt: 0x0b0d10, pants: 0x0b0d10, shoes: 0x050505, tie: 0x0b0d10, skin: s.skin, hair: s.hair, beard: s.beard })
+        : makePerson({ avatar: s.avatar, height: s.height, shirt: s.shirt, pants: 0x1f2937, skin: s.skin, hair: s.hair, beard: s.beard });
       const a = { ...s, kind: s.guard ? 'guard' : 'staff', initials: s.name[0], idSeed: STAFF.indexOf(s) * 1.37, mesh, start: p.pos.clone(), plan: planStaff };
       addAgent(a); mesh.rotation.y = p.yaw;
     }
   }
   function initAgents() {
     const workers = [
-      { name: 'Lucas', sector: 'pep', skin: SKINS[0], hair: 0x3b2314 },
-      { name: 'Bia', sector: 'kor', skin: SKINS[4], hair: 0x111111 },
-      { name: 'Mohammad', sector: 'cos', skin: SKINS[2], hair: 0x0f0f0f, beard: true },
-      { name: 'Davi', sector: 'perf', skin: SKINS[3], hair: 0x111111 },
+      { name: 'Lucas', avatar: 'Construction_Male_02', sector: 'pep', skin: SKINS[0], hair: 0x3b2314 },
+      { name: 'Bia', avatar: 'Construction_Female_01', height: 1.66, sector: 'kor', skin: SKINS[4], hair: 0x111111 },
+      { name: 'Mohammad', avatar: 'Male_Adult_19', sector: 'cos', skin: SKINS[2], hair: 0x0f0f0f, beard: true },
+      { name: 'Davi', avatar: 'Construction_Male_05', sector: 'perf', skin: SKINS[3], hair: 0x111111 },
     ];
     for (const w of workers) {
       const s = SECTORS.find(x => x.id === w.sector);
-      const mesh = makePerson({ shirt: 0x1f2937, vest: C.orange, helmet: 0xf8fafc, skin: w.skin, hair: w.hair, beard: w.beard, pants: 0x27303f, gloves: true });
+      const mesh = makePerson({ shirt: 0x1f2937, vest: C.orange, helmet: 0xf8fafc, skin: w.skin, hair: w.hair, beard: w.beard, pants: 0x27303f, gloves: true, avatar: w.avatar, height: w.height });
       const sts = state.stations.filter(st => st.a.s.id === w.sector);
       addAgent({ id: 'w-' + w.sector, kind: 'worker', name: w.name, role: `Operador de ${s.name}`, sector: w.sector, color: s.color, initials: w.name[0],
         mesh, start: sts[0] ? sts[0].pickPos.clone() : new THREE.Vector3(state.XL, 0, 0), plan: planWorker, stations: sts });
     }
     const m = state.meeting;
-    const cw = { id: 'CW', kind: 'boss', name: 'CW', role: 'Chefe · sócio', color: '#0ea5e9', initials: 'CW', mesh: makePerson({ boss: true, shirt: 0x0f172a, pants: 0x111827, skin: SKINS[1], hair: 0x1a1a1a, tie: 0x0ea5e9 }), plan: planBoss };
-    const ik = { id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), plan: planBoss };
+    const cw = { id: 'CW', kind: 'boss', name: 'CW', role: 'Chefe · sócio', color: '#0ea5e9', initials: 'CW', mesh: makePerson({ avatar: 'Business_Male_03', boss: true, shirt: 0x0f172a, pants: 0x111827, skin: SKINS[1], hair: 0x1a1a1a, tie: 0x0ea5e9 }), plan: planBoss };
+    const ik = { id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ avatar: 'Business_Male_02', boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), plan: planBoss };
     for (const b of [cw, ik]) { const s = seatOf(b); b.start = s ? s.pos.clone() : new THREE.Vector3(); addAgent(b); if (s) b.mesh.rotation.y = s.yaw; }
     addStaff();
     const teo = state.teoMesh;
@@ -3662,6 +3732,7 @@ function soften(root) { const seen = new Set(); root.traverse(o => { const ms = 
     batcher.tick(raw);
     if (atlas.dirty && performance.now() - atlas.last > 600) { atlas.dirty = false; atlas.last = performance.now(); atlas.tex.needsUpdate = true; }
     renderer.setViewport(0, 0, container.clientWidth, container.clientHeight); renderer.setScissorTest(false);
+    updateAvatars();
     if (post.on) post.render(camera); else renderer.render(scene, camera);
     labelRenderer.render(scene, camera);
     if (miniRect && miniRect.width > 0) {
