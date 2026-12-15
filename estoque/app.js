@@ -47,6 +47,14 @@ const Store = {
     try { this.data = JSON.parse(localStorage.getItem(KEY)); } catch (_) { this.data = null; }
     this.data = Object.assign({ settings: {}, movements: [], goals: [], clinics: [] }, this.data || {});
     this.data.settings = Object.assign({ rate: 5.8, upb: 10, currency: 'BRL' }, this.data.settings);
+    if (!this.data.hudSeeded) {
+      // metas de exemplo para aparecer no galpão; o valor é editável na aba Metas ou tocando no card
+      this.data.hudSeeded = true;
+      this.data.goals.push(
+        { id: uid(), name: 'Distribuir Synedica ampola', period: 'semana', metric: 'unidades', scope: 'produto', value: '234', target: 40, hud: true },
+        { id: uid(), name: 'Faturamento do dia', period: 'dia', metric: 'valor', scope: 'total', value: null, target: 10000, hud: true });
+      this.save();
+    }
   },
   save() { localStorage.setItem(KEY, JSON.stringify(this.data)); },
   get s() { return this.data.settings; },
@@ -85,12 +93,13 @@ async function boot() {
   $('#loadingText').textContent = 'Montando o galpão 3D…';
   wh = createWarehouse({
     container: $('#scene'), labelsEl: $('#labels'), miniEl: $('#mini'),
-    onSelect: showSelection, onAgents: renderTeam, onStats: renderStats,
+    onSelect: showSelection, onAgents: renderTeam, onStats: renderStats, onEvent: pushFeed,
   });
   window.bcWarehouse = wh;
   await wh.init(products, { dayMode: dayMode });
   updateDayBtn();
-  renderTree(); renderTopValue(); renderTeam(wh.agents);
+  renderTree(); renderTopValue(); renderTeam(wh.agents); renderHud();
+  const S = wh.state; pushFeed({ kind: 'info', text: `Galpão ligado: ${wh.agents.length} pessoas, ${S.cranes.length} transelevadores e ${S.movers.length} veículos trabalhando` });
   setTimeout(() => $('#loading').classList.add('out'), 200);
   setInterval(refreshCatalog, 3 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCatalog(); });
@@ -147,66 +156,166 @@ $('#search').addEventListener('input', e => {
 });
 $('#results').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (!b) return; wh.selectProduct(+b.dataset.id); if (innerWidth <= 760) $('#side').classList.remove('open'); });
 
-// Selection card
-let cardAgent = null, cardObj = null;
+// ---------------- Card de detalhes (status ao vivo, números e botões de ação) ----------------
+const ICONS = {
+  crane: '<path d="M4 21V4h3v17M17 21V4h3v17M4 4h16M7 11h10M10 11v6h4v-6"/>',
+  truck: '<path d="M2 16V6h11v10M13 9h4l4 4v3h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+  forklift: '<path d="M3 17V9h6l3 4v4M17 3v15h4M12 14h5"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="11" cy="18" r="1.8"/>',
+  agv: '<rect x="3" y="9" width="18" height="7" rx="2"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/><path d="M7 6h10"/>',
+  belt: '<rect x="2" y="10" width="20" height="6" rx="3"/><circle cx="6" cy="13" r="1"/><circle cx="12" cy="13" r="1"/><circle cx="18" cy="13" r="1"/><path d="M8 5h8M13 3l3 2-3 2"/>',
+  robot: '<path d="M4 21h9M8.5 21v-6l6-6M14.5 9l4 1M14.5 9l1-4"/><circle cx="8.5" cy="15" r="1.6"/>',
+  rack: '<path d="M4 3v18M20 3v18M4 8h16M4 13h16M4 18h16"/>',
+  room: '<path d="M3 21V4h12v17M15 9h6v12M7 8h4M7 12h4M7 16h4"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  pallet: '<path d="M3 15h18M3 19h18M5 15v4M12 15v4M19 15v4"/><rect x="5" y="6" width="14" height="9" rx="1"/>',
+  box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>',
+};
+const svgIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ICONS.box}</svg>`;
+function iconFor(info) {
+  const t = ((info.type || '') + ' ' + (info.title || '')).toLowerCase();
+  if (/transelevador/.test(t)) return ['crane', '#38bdf8'];
+  if (/caminh|doca|recebimento/.test(t)) return ['truck', '#f59e0b'];
+  if (/empilhadeira|paleteira/.test(t)) return ['forklift', '#fb923c'];
+  if (/agv|rgv|carro/.test(t)) return ['agv', '#a78bfa'];
+  if (/esteira|rolete|empilhador|mesa|coletor/.test(t)) return ['belt', '#22c55e'];
+  if (/robô|braço|paletizador/.test(t)) return ['robot', '#f472b6'];
+  if (/prateleira|corredor|porta-palete|estação/.test(t)) return ['rack', '#60a5fa'];
+  if (/elétric|quadro|painel|recarga|carregador/.test(t)) return ['bolt', '#facc15'];
+  if (/segurança|extintor|hidrante|saída|emergência|epi|socorro|espelho|cortina|placa|rota|incêndio/.test(t)) return ['shield', '#f87171'];
+  if (/sala|escritório|vestiário|banheiro|refeitório|controle|portão|parede|piso|estrutura/.test(t)) return ['room', '#94a3b8'];
+  if (/palete/.test(t)) return ['pallet', '#d6a35c'];
+  return ['box', '#93c5fd'];
+}
+const stClass = s => /^parad|parado:|parada:|^desligad/i.test(s) ? 'stop' : /aguard|esperando|sem caminhão|fora/i.test(s) ? 'warn' : '';
+const kpiHtml = rows => (rows || []).filter(Boolean).map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('');
+
+let cardSel = null, cardSig = '', cardTimer = null;
 function showSelection(sel) {
-  const card = $('#card'); cardAgent = null; cardObj = null;
+  const card = $('#card'); cardSel = sel; cardSig = ''; clearInterval(cardTimer);
   if (!sel) { card.classList.remove('show'); return; }
+  card.innerHTML = cardHtml(sel);
+  updateCard(); card.classList.add('show'); card.scrollTop = 0;
+  cardTimer = setInterval(updateCard, 400);
+}
+function closeCard() { $('#card').classList.remove('show'); clearInterval(cardTimer); cardSel = null; wh && wh.deselect(); }
+function cardHtml(sel) {
+  const x = '<button class="x" aria-label="Fechar">×</button>';
   if (sel.kind === 'product') {
     const p = sel.product, s = SECTOR[p.sector];
-    const img = imageUrl(p.image, 600);
-    card.innerHTML = `<button class="x" aria-label="Fechar">×</button>
-      <div class="ph" style="background-image:url('${esc(img)}')"></div>
-      <span class="chip"><span class="dot" style="background:${s.color}"></span>${s.name}</span><span class="chip">${esc(p.brand)}</span>${sel.moving ? '<span class="chip" style="background:rgba(34,197,94,.15);color:#15803d">Na esteira</span>' : ''}
-      <h3>${esc(p.name)}</h3>
+    return `${x}<div class="ph" style="background-image:url('${esc(imageUrl(p.image, 600))}')"></div>
+      <div class="ck-head" style="padding-right:0"><div class="ck-ic" style="background:${s.color}2e;color:${s.color}">${svgIcon('box')}</div><div><div class="ck-type">Produto · ${s.name} · ${esc(p.brand)}</div><h3>${esc(p.name)}</h3></div></div>
       <div class="price">${p.price ? fmtBRL(p.price) : 'Sob consulta'}${p.price ? `<small>${fmtUSD(p.price)} · cotação ${Store.s.rate.toFixed(2).replace('.', ',')}</small>` : '<small>Preço a consultar no site</small>'}</div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.8rem;color:#475569"><span class="inf">∞</span> Em estoque, sempre disponível · caixa #${p.id}${sel.code ? ` · endereço ${esc(sel.code)}` : ''}</div>
-      <div class="row"><button class="btn" data-act="out">Registrar saída</button><a class="btn lt" href="../?produto=${p.id}" target="_blank" rel="noopener">Ver no site</a></div>`;
-    card.querySelector('[data-act=out]').onclick = () => openMovement({ productId: p.id });
-  } else if (sel.kind === 'object') {
-    const o = sel.info; cardObj = o;
-    card.innerHTML = `<button class="x" aria-label="Fechar">×</button>
-      <span class="chip">${esc(o.type || 'Equipamento')}</span>
-      <h3>${esc(o.title)}</h3>
-      <div style="font-size:.84rem;line-height:1.45;color:#475569;margin-top:4px">${esc(o.desc || '')}</div>
-      ${o.follow ? '<span class="chip" style="margin-top:8px;background:rgba(37,99,235,.14);color:#1d4ed8">Câmera acompanhando</span>' : ''}
-      ${o.status ? `<div style="margin-top:10px;font-size:.7rem;font-weight:800;letter-spacing:.12em;color:#64748b;text-transform:uppercase">Agora</div><div id="objStatus" style="font-weight:700;margin-top:3px"><span class="chip" style="background:rgba(34,197,94,.14);color:#15803d">● ${esc(o.status())}</span></div>` : ''}`;
-  } else {
-    cardAgent = sel.agent; renderAgentCard();
+      <div class="ck-st" id="ckSt"><i></i><span></span></div><div class="ck-kpis" id="ckKpis"></div>
+      <div class="ck-sec">Ações</div><div class="ck-acts" id="ckActs"></div>`;
   }
-  card.querySelector('.x').onclick = () => { card.classList.remove('show'); wh.deselect(); cardAgent = null; cardObj = null; };
-  card.classList.add('show');
+  if (sel.kind === 'agent') {
+    const a = sel.agent;
+    return `${x}<div class="ck-head"><div class="av" style="width:44px;height:44px;font-size:.95rem;background:${a.color}">${esc(a.initials)}</div><div><div class="ck-type">Equipe · ${esc(a.role)}</div><h3>${esc(a.name)}</h3></div></div>
+      ${a.sector ? `<div style="margin-top:8px"><span class="chip"><span class="dot" style="background:${SECTOR[a.sector].color}"></span>Setor ${SECTOR[a.sector].name}</span></div>` : ''}
+      <div class="ck-st" id="ckSt"><i></i><span></span></div><div class="ck-kpis" id="ckKpis"></div>
+      <p class="ck-desc">${esc(agentPurpose(a))}</p>
+      <div class="ck-sec">Ações</div><div class="ck-acts" id="ckActs"></div>`;
+  }
+  const o = sel.info, [ic, col] = iconFor(o);
+  return `${x}<div class="ck-head"><div class="ck-ic" style="background:${col}2e;color:${col}">${svgIcon(ic)}</div><div><div class="ck-type">${esc(o.type || 'Equipamento')}</div><h3>${esc(o.title)}</h3></div></div>
+    ${o.status ? '<div class="ck-st" id="ckSt"><i></i><span></span></div>' : ''}<div class="ck-kpis" id="ckKpis"></div>
+    ${o.desc ? `<p class="ck-desc">${esc(o.desc)}</p>` : ''}
+    <div class="ck-sec" id="ckActsT">Ações</div><div class="ck-acts" id="ckActs"></div>`;
 }
-function renderAgentCard() {
-  const a = cardAgent; if (!a) return;
-  const card = $('#card');
-  const sectorTxt = a.sector ? `<span class="chip"><span class="dot" style="background:${SECTOR[a.sector].color}"></span>Setor ${SECTOR[a.sector].name}</span>` : '';
-  const html = `<button class="x" aria-label="Fechar">×</button>
-    <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><div class="av" style="width:48px;height:48px;font-size:1rem;background:${a.color}">${esc(a.initials)}</div>
-    <div><h3 style="margin:0">${esc(a.name)}</h3><div style="font-size:.8rem;color:#64748b">${esc(a.role)}</div></div></div>
-    ${sectorTxt}<span class="chip" style="background:rgba(34,197,94,.14);color:#15803d">● Trabalhando</span>
-    <div style="margin-top:10px;font-size:.7rem;font-weight:800;letter-spacing:.12em;color:#64748b;text-transform:uppercase">Agora</div>
-    <div id="agentTask" style="font-weight:700;margin-top:3px">${esc(a.task)}</div>
-    <div style="margin-top:10px;font-size:.78rem;color:#64748b">${agentPurpose(a)}</div>`;
-  card.innerHTML = html;
-  card.querySelector('.x').onclick = () => { card.classList.remove('show'); cardAgent = null; wh.deselect(); };
+function liveOf(sel) {
+  const S = wh.state;
+  if (sel.kind === 'product') {
+    const p = sel.product, pals = S.inst.filter(i => i.filled && i.product.id === p.id), it = S.slots.get(p.id);
+    const out = pals.find(i => i.out), boxes = pals.reduce((t, i) => t + i.qty, 0);
+    const status = sel.moving ? 'Caixa na esteira, indo para a expedição' : out ? `Palete na estação de separação (${out.code})` : it ? `Guardado no endereço ${it.code}` : 'Sem palete na prateleira agora';
+    return { status, kpis: [['Endereço', it ? it.code : '—'], ['Paletes', pals.length], ['Caixas guardadas', num(boxes)], ['Unidades', '∞ sempre']] };
+  }
+  if (sel.kind === 'agent') {
+    const a = sel.agent, k = [];
+    if (a.kind === 'worker') { const sts = a.stations || []; k.push(['Separadas hoje', num(sts.reduce((t, s) => t + (s.total || 0), 0))], ['Estações', sts.length]); }
+    else if (a.kind === 'boss') k.push(['Local', 'Sala de reunião'], ['Sócio', a.id === 'CW' ? 'IK' : 'CW']);
+    else if (S.teoMover) k.push(['Viagens', S.teoMover.trips || 0], ['Distância', `${Math.round(S.teoMover.dist || 0)} m`]);
+    return { status: 'Agora: ' + a.task, kpis: k };
+  }
+  const o = sel.info; let kpis = null; try { kpis = o.metrics ? o.metrics() : null; } catch (_) { }
+  let status = ''; try { status = o.status ? o.status() : ''; } catch (_) { }
+  return { status, kpis };
 }
+function updateCard() {
+  if (!cardSel || !wh) return;
+  const card = $('#card'); if (!card.classList.contains('show')) return;
+  const live = liveOf(cardSel);
+  const st = $('#ckSt'); if (st) { st.className = 'ck-st ' + stClass(live.status); st.lastChild.textContent = live.status; }
+  const kp = $('#ckKpis'); if (kp) { const h = kpiHtml(live.kpis); if (kp.innerHTML !== h) kp.innerHTML = h; kp.style.display = h ? '' : 'none'; }
+  const acts = wh.actionsFor(cardSel).map(a => ({ id: a.id, label: a.label, tone: a.tone || '' }));
+  if (cardSel.kind === 'product') { acts.push({ id: 'app:out', label: 'Registrar saída', tone: 'main' }); acts.push({ id: 'app:site', label: 'Ver no site', href: `../?produto=${cardSel.product.id}` }); }
+  const sig = JSON.stringify(acts);
+  if (sig !== cardSig) {
+    cardSig = sig; const el = $('#ckActs'); if (!el) return;
+    el.innerHTML = acts.map(a => a.href ? `<a class="btn" href="${a.href}" target="_blank" rel="noopener">${esc(a.label)}</a>` : `<button class="btn ${a.tone}" data-act="${esc(a.id)}">${esc(a.label)}</button>`).join('');
+    el.style.display = acts.length ? '' : 'none'; const t = $('#ckActsT'); if (t) t.style.display = acts.length ? '' : 'none';
+  }
+}
+$('#card').addEventListener('click', e => {
+  if (e.target.closest('.x')) { closeCard(); return; }
+  const b = e.target.closest('[data-act]'); if (!b || !cardSel) return;
+  const id = b.dataset.act, sel = cardSel;
+  if (id === 'app:out') { openMovement({ productId: sel.product.id }); return; }
+  const a = wh.actionsFor(sel).find(x => x.id === id);
+  wh.runAction(sel, id); cardSig = ''; updateCard();
+  if (a && !/seguir|ver |entrar|mostrar/i.test(a.label)) toast(a.label + ': feito');
+});
 function agentPurpose(a) {
-  if (a.id === 'CW') return 'Chefe e sócio. Fica na sala de reunião com o IK definindo metas, clínicas parceiras e promoções, e apresenta os resultados na TV.';
-  if (a.id === 'IK') return 'Chefe e sócio. Fica na sala de reunião com o CW acompanhando pedidos, reposição e entregas, e liga para as clínicas parceiras.';
-  if (a.kind === 'forklift') return 'Opera a empilhadeira da paletização: leva paletes de entrada para o robô, tira os paletes prontos e organiza a área.';
-  return `Trabalha na estação de separação de ${SECTOR[a.sector].name}: o transelevador traz o palete, ele separa as caixas e coloca na esteira que vai até o caminhão.`;
+  if (a.id === 'CW') return 'Chefe e sócio. Fica na sala de reunião com o IK definindo metas, clínicas parceiras e promoções. De vez em quando levanta e apresenta os números na TV.';
+  if (a.id === 'IK') return 'Chefe e sócio. Fica na sala de reunião com o CW acompanhando pedidos, reposição e entregas, e atende ligações das clínicas parceiras.';
+  if (a.kind === 'forklift') return 'Opera a empilhadeira da célula de paletização: leva paletes de entrada para o robô, tira os paletes prontos e organiza a área.';
+  return `Trabalha nas estações de separação de ${SECTOR[a.sector].name}: o transelevador traz o palete até a estação, ele separa as caixas e coloca na esteira que vai para as docas.`;
 }
 function renderTeam(agents) {
   $('#teamCount').textContent = `${agents.length} pessoas`;
   $('#teamList').innerHTML = agents.map(a => `<button class="member" data-agent="${a.id}"><span class="av" style="background:${a.color}">${esc(a.initials)}</span><span><b>${esc(a.name)} · <span style="font-weight:600;color:#64748b">${esc(a.role)}</span></b><small>${esc(a.task)}</small></span></button>`).join('');
-  if (cardAgent) { const el = $('#agentTask'); if (el) el.textContent = cardAgent.task; }
-  if (cardObj && cardObj.status) { const el = $('#objStatus .chip'); if (el) el.textContent = '● ' + cardObj.status(); }
 }
 $('#teamList').addEventListener('click', e => { const b = e.target.closest('[data-agent]'); if (b) { wh.focusAgent(b.dataset.agent); $('#team').classList.remove('open'); } });
 function renderStats(s) {
   $('#stats').innerHTML = `<span>FPS <b>${s.fps}</b></span><span>Caixas <b>${s.boxes}</b></span><span>Na esteira <b>${s.moving}</b></span><span>Separados <b>${num(s.picked)}</b></span><span>Expedidos <b>${num(s.shipped)}</b></span><span>Reposições <b>${s.restocked}</b></span>`;
 }
+
+// ---------------- Feed ao vivo ----------------
+const KIND_LABEL = { alerta: 'Alerta', ok: 'Liberado', estoque: 'Reposição', entrada: 'Entrada', saida: 'Saída', info: 'Info', vazios: 'Vazios', pedido: 'Pedido', meta: 'Meta' };
+const feed = []; let feedTotal = 0;
+function pushFeed(e) { feed.unshift({ kind: e.kind, text: e.text, t: e.t || Date.now(), fresh: true }); feedTotal++; if (feed.length > 40) feed.pop(); renderFeed(); }
+const ago = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 5 ? 'agora' : s < 60 ? s + ' s' : Math.round(s / 60) + ' min'; };
+function renderFeed() {
+  const el = $('#feedList'); if (!el) return;
+  el.innerHTML = feed.length ? feed.slice(0, 5).map(e => `<div class="fe${e.fresh ? ' new' : ''}"><span class="k k-${e.kind}">${KIND_LABEL[e.kind] || 'Info'}</span><span class="tx" title="${esc(e.text)}">${esc(e.text)}</span><span class="tm" data-t="${e.t}">${ago(e.t)}</span></div>`).join('')
+    : '<div class="fe"><span class="k k-info">Info</span><span class="tx">Acompanhando o galpão…</span><span class="tm"></span></div>';
+  feed.forEach(e => e.fresh = false);
+  $('#feedCount').textContent = feedTotal ? `${num(feedTotal)} eventos` : '';
+}
+setInterval(() => $$('#feedList .tm[data-t]').forEach(x => x.textContent = ago(+x.dataset.t)), 1000);
+
+// ---------------- Metas no galpão (usam as saídas registradas) ----------------
+const PER_LABEL = { dia: 'Meta de hoje', semana: 'Meta da semana', mes: 'Meta do mês', ano: 'Meta do ano' };
+const fmtShort = v => Store.s.currency === 'USD' ? fmtUSD(v) : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const goalDone = {};
+function renderHud() {
+  const el = $('#hud'); if (!el) return;
+  const list = Store.data.goals.filter(g => g.hud).slice(0, 3);
+  el.innerHTML = (list.length ? list.map(g => {
+    const { cur, pct } = goalProgress(g); const f = v => g.metric === 'valor' ? fmtShort(v) : num(v) + ' un.';
+    if (goalDone[g.id] === false && pct >= 100) pushFeed({ kind: 'meta', text: `Meta batida: ${g.name || scopeLabel(g)} (${f(cur)})` });
+    goalDone[g.id] = pct >= 100;
+    return `<button class="g glass" data-hud-goal="${g.id}" title="Toque para editar a meta"><div class="gl"><span>${PER_LABEL[g.period] || 'Meta'}</span><b>${pct.toFixed(0)}%</b></div><div class="gn">${esc(g.name || scopeLabel(g))}</div><div class="gv"><b>${f(cur)}</b> de ${f(g.target)}</div><div class="prog ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></div></button>`;
+  }).join('') : '<button class="g glass" data-hud-new="1"><div class="gl"><span>Metas</span></div><div class="gn">Defina uma meta para ver aqui</div><div class="gv">Toque para criar</div></button>')
+    + '<button class="add glass" id="hudMov" title="Registrar saída do estoque"><span>＋</span>Saída</button>';
+}
+$('#hud').addEventListener('click', e => {
+  const g = e.target.closest('[data-hud-goal]'); if (g) { openGoal(Store.data.goals.find(x => x.id === g.dataset.hudGoal)); return; }
+  if (e.target.closest('[data-hud-new]')) { openGoal({ period: 'semana', scope: 'total', metric: 'unidades', target: 100, hud: true }); return; }
+  if (e.target.closest('#hudMov')) openMovement({});
+});
+setInterval(renderHud, 30000);
 
 // View controls
 $('#viewBar').addEventListener('click', e => {
@@ -238,13 +347,14 @@ function openTab(t) {
   $$('.page').forEach(p => p.classList.toggle('show', p.id === 'page-' + t));
   const is3d = t === 'galpao';
   $$('.panel').forEach(p => p.style.display = is3d ? '' : 'none');
-  $('#card').classList.toggle('show', false);
+  if (!is3d) closeCard();
   $('#labels').style.display = is3d ? '' : 'none';
   wh && wh.pause(!is3d);
   if (is3d && wh) wh.resize();
   rerenderPage();
 }
 function rerenderPage() {
+  renderHud();
   if (currentTab === 'dashboard') renderDashboard();
   if (currentTab === 'metas') renderGoals();
   if (currentTab === 'clinicas') renderClinics();
@@ -253,14 +363,19 @@ function rerenderPage() {
 
 // ---------------- Períodos e cálculos ----------------
 let dashPeriod = 'mes';
+function weekRange(ref = new Date()) {
+  const d = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), 12); const a = new Date(d); a.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  const b = new Date(a); b.setDate(a.getDate() + 6); return [a.toLocaleDateString('sv-SE'), b.toLocaleDateString('sv-SE')];
+}
 function inPeriod(dateStr, period, ref = new Date()) {
   const d = dateStr; const t = ref.toLocaleDateString('sv-SE');
   if (period === 'dia') return d === t;
+  if (period === 'semana') { const [a, b] = weekRange(ref); return d >= a && d <= b; }
   if (period === 'mes') return d.slice(0, 7) === t.slice(0, 7);
   if (period === 'ano') return d.slice(0, 4) === t.slice(0, 4);
   return true;
 }
-const periodName = { dia: 'hoje', mes: 'este mês', ano: 'este ano', tudo: 'todo o período' };
+const periodName = { dia: 'hoje', semana: 'esta semana', mes: 'este mês', ano: 'este ano', tudo: 'todo o período' };
 const movValue = m => (m.unitPrice || 0) * m.qty;
 function clinicName(id) { const c = Store.data.clinics.find(x => x.id === id); return c ? c.name : '—'; }
 function modeLabel(m) { return m === 'compra' ? 'Compra' : m === 'parceria' ? 'Parceria' : 'Venda direta'; }
@@ -277,6 +392,10 @@ function timeline(movs, period) {
   if (period === 'ano' || period === 'tudo') {
     for (let i = 0; i < 12; i++) buckets.push({ k: `${now.getFullYear()}-${String(i + 1).padStart(2, '0')}`, l: ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'][i] });
     movs.forEach(m => { const b = buckets.find(x => m.date.startsWith(x.k)); if (b) b.v = (b.v || 0) + movValue(m); });
+  } else if (period === 'semana') {
+    const start = new Date(weekRange()[0] + 'T12:00:00');
+    ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].forEach((l, i) => { const d = new Date(start); d.setDate(start.getDate() + i); buckets.push({ k: d.toLocaleDateString('sv-SE'), l }); });
+    movs.forEach(m => { const b = buckets.find(x => x.k === m.date); if (b) b.v = (b.v || 0) + movValue(m); });
   } else if (period === 'mes') {
     const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(); const ym = now.toLocaleDateString('sv-SE').slice(0, 7);
     for (let i = 1; i <= days; i++) buckets.push({ k: `${ym}-${String(i).padStart(2, '0')}`, l: i % 5 === 1 ? String(i) : '' });
@@ -306,7 +425,7 @@ function renderDashboard() {
   const goals = Store.data.goals.filter(g => g.period === dashPeriod);
   $('#page-dashboard').innerHTML = `<div class="pagewrap">
     <div class="ph-h glass"><div><h2>Dashboard</h2><p>Métricas de ${periodName[dashPeriod]} a partir das saídas registradas. Estoque sincronizado com o site.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="dashSeg">${['dia', 'mes', 'ano'].map(p => `<button data-p="${p}" class="${p === dashPeriod ? 'on' : ''}">${{ dia: 'Diário', mes: 'Mensal', ano: 'Anual' }[p]}</button>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="dashSeg">${['dia', 'semana', 'mes', 'ano'].map(p => `<button data-p="${p}" class="${p === dashPeriod ? 'on' : ''}">${{ dia: 'Diário', semana: 'Semanal', mes: 'Mensal', ano: 'Anual' }[p]}</button>`).join('')}</div>
       <button class="btn" id="newMov">+ Registrar saída</button></div></div>
     <div class="grid g4">
       <div class="kpi glass"><div class="l">Valor do estoque</div><div class="v">${fmtBRL(stockValue())}</div><div class="s">${fmtUSD(stockValue())} · ${Store.s.upb} un. por caixa</div></div>
@@ -316,7 +435,7 @@ function renderDashboard() {
     </div>
     <div class="grid g2">
       <div class="box glass"><h3>Faturamento ${periodName[dashPeriod]}</h3>${timeline(movs, dashPeriod)}</div>
-      <div class="box glass"><h3>Metas ${{ dia: 'diárias', mes: 'mensais', ano: 'anuais' }[dashPeriod]}</h3>${goals.length ? goals.map(goalCard).join('') : '<div class="empty">Nenhuma meta para este período. Crie na aba Metas.</div>'}</div>
+      <div class="box glass"><h3>Metas ${{ dia: 'diárias', semana: 'semanais', mes: 'mensais', ano: 'anuais' }[dashPeriod]}</h3>${goals.length ? goals.map(goalCard).join('') : '<div class="empty">Nenhuma meta para este período. Crie na aba Metas.</div>'}</div>
     </div>
     <div class="grid g3">
       <div class="box glass"><h3>Por setor</h3>${barList(secRows)}</div>
@@ -372,6 +491,7 @@ function openMovement({ productId, clinicId }) {
       const m = { id: uid(), ts: Date.now(), date: body.querySelector('#mDate').value || today(), productId: pid, qty, unitPrice: parseFloat(body.querySelector('#mPrice').value) || 0, clinicId: cid, mode: c ? c.mode : 'venda', note: body.querySelector('#mNote').value.trim() };
       Store.data.movements.push(m); Store.save(); closeModal();
       const p = byId.get(pid); if (p && wh) wh.ship(p, qty);
+      pushFeed({ kind: 'pedido', text: `Saída registrada: ${qty} × ${p ? p.name : '#' + pid}${c ? ' para ' + c.name : ''}${m.unitPrice ? ' · ' + fmtBRL(m.unitPrice * qty) : ''}` });
       toast(`Saída registrada: ${qty} × ${p ? p.name : pid}`); renderTopValue(); rerenderPage();
     };
   });
@@ -404,11 +524,11 @@ function goalCard(g) {
     <div class="prog ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></div><div style="font-size:.76rem;color:#475569">${f(cur)} de ${f(g.target)}</div></div>`;
 }
 function renderGoals() {
-  const groups = [['dia', 'Metas diárias'], ['mes', 'Metas mensais'], ['ano', 'Metas anuais']];
+  const groups = [['dia', 'Metas diárias'], ['semana', 'Metas semanais'], ['mes', 'Metas mensais'], ['ano', 'Metas anuais']];
   $('#page-metas').innerHTML = `<div class="pagewrap">
-    <div class="ph-h glass"><div><h2>Metas de distribuição</h2><p>Defina metas diárias, mensais e anuais por produto, marca, setor ou clínica. O progresso usa as saídas registradas.</p></div><button class="btn" id="newGoal">+ Nova meta</button></div>
+    <div class="ph-h glass"><div><h2>Metas de distribuição</h2><p>Defina metas diárias, semanais, mensais e anuais por produto, marca, setor ou clínica. O progresso usa as saídas registradas. As metas marcadas "No galpão 3D" aparecem no topo do galpão.</p></div><button class="btn" id="newGoal">+ Nova meta</button></div>
     ${groups.map(([p, t]) => { const list = Store.data.goals.filter(g => g.period === p); return `<div class="box glass"><h3>${t}</h3>
-      ${list.length ? `<div class="grid g3">${list.map(g => { const { cur, pct } = goalProgress(g); const f = v => g.metric === 'valor' ? money(v) : num(v) + ' un.'; return `<div class="goal glass"><div class="hd"><div><b>${esc(g.name || scopeLabel(g))}</b><div style="font-size:.74rem;color:#64748b">${scopeLabel(g)} · ${g.metric === 'valor' ? 'Faturamento' : 'Unidades'}</div></div><span style="font-weight:800">${pct.toFixed(0)}%</span></div>
+      ${list.length ? `<div class="grid g3">${list.map(g => { const { cur, pct } = goalProgress(g); const f = v => g.metric === 'valor' ? money(v) : num(v) + ' un.'; return `<div class="goal glass"><div class="hd"><div><b>${esc(g.name || scopeLabel(g))}</b><div style="font-size:.74rem;color:#64748b">${scopeLabel(g)} · ${g.metric === 'valor' ? 'Faturamento' : 'Unidades'}${g.hud ? ' · No galpão 3D' : ''}</div></div><span style="font-weight:800">${pct.toFixed(0)}%</span></div>
         <div class="prog ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></div><div style="font-size:.78rem;color:#475569">${f(cur)} de ${f(g.target)} · faltam ${f(Math.max(0, g.target - cur))}</div>
         <div class="row" style="margin-top:4px"><button class="btn sm lt" data-edit-goal="${g.id}">Editar</button><button class="btn sm red" data-del-goal="${g.id}">Excluir</button></div></div>`; }).join('')}</div>` : '<div class="empty">Nenhuma meta ainda.</div>'}</div>`; }).join('')}
   </div>`;
@@ -427,17 +547,18 @@ function openGoal(g) {
   g = g || { period: 'mes', scope: 'total', metric: 'unidades', target: 100 };
   openModal(`<h3>${g.id ? 'Editar meta' : 'Nova meta'}</h3>
     <div class="f"><label>Nome da meta (opcional)</label><input id="gName" value="${esc(g.name || '')}" placeholder="Ex.: Retatrutide no mês"></div>
-    <div class="f2"><div class="f"><label>Período</label><select id="gPer"><option value="dia">Diária</option><option value="mes">Mensal</option><option value="ano">Anual</option></select></div>
+    <div class="f2"><div class="f"><label>Período</label><select id="gPer"><option value="dia">Diária</option><option value="semana">Semanal</option><option value="mes">Mensal</option><option value="ano">Anual</option></select></div>
     <div class="f"><label>Medir por</label><select id="gMet"><option value="unidades">Unidades</option><option value="valor">Faturamento (R$)</option></select></div></div>
     <div class="f2"><div class="f"><label>Aplicar a</label><select id="gScope"><option value="total">Todo o estoque</option><option value="setor">Setor</option><option value="marca">Marca</option><option value="produto">Produto</option><option value="clinica">Clínica</option></select></div>
     <div class="f"><label>Seleção</label><div id="gValWrap">${scopeValueField(g.scope, g.value)}</div></div></div>
     <div class="f"><label>Meta</label><input id="gTarget" type="number" min="1" step="1" value="${g.target}"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:.85rem;font-weight:700;margin:-2px 0 8px;cursor:pointer"><input type="checkbox" id="gHud" ${g.hud ? 'checked' : ''} style="width:18px;height:18px;accent-color:#3b82f6"> Mostrar no topo do galpão 3D</label>
     <div class="row" style="justify-content:flex-end"><button class="btn lt" data-close>Cancelar</button><button class="btn" id="gSave">Salvar meta</button></div>`, body => {
     body.querySelector('#gPer').value = g.period; body.querySelector('#gMet').value = g.metric; body.querySelector('#gScope').value = g.scope;
     body.querySelector('#gScope').onchange = e => body.querySelector('#gValWrap').innerHTML = scopeValueField(e.target.value);
     body.querySelector('#gSave').onclick = () => {
       const scope = body.querySelector('#gScope').value; const vEl = body.querySelector('#gVal');
-      const ng = { id: g.id || uid(), name: body.querySelector('#gName').value.trim(), period: body.querySelector('#gPer').value, metric: body.querySelector('#gMet').value, scope, value: vEl && !vEl.disabled ? vEl.value : null, target: Math.max(1, parseFloat(body.querySelector('#gTarget').value) || 1) };
+      const ng = { id: g.id || uid(), name: body.querySelector('#gName').value.trim(), period: body.querySelector('#gPer').value, metric: body.querySelector('#gMet').value, scope, value: vEl && !vEl.disabled ? vEl.value : null, target: Math.max(1, parseFloat(body.querySelector('#gTarget').value) || 1), hud: body.querySelector('#gHud').checked };
       const i = Store.data.goals.findIndex(x => x.id === ng.id); if (i >= 0) Store.data.goals[i] = ng; else Store.data.goals.push(ng);
       Store.save(); closeModal(); rerenderPage(); toast('Meta salva');
     };
@@ -509,6 +630,7 @@ function deliverClinic(c) {
         Store.data.movements.push({ id: uid(), ts: Date.now(), date, productId: p ? p.id : +r.querySelector('.iProd').value, qty, unitPrice: p?.price || 0, clinicId: c.id, mode: c.mode, note: 'Entrega para clínica' });
         if (p && wh) wh.ship(p, qty); n += qty;
       });
+      pushFeed({ kind: 'pedido', text: `Entrega registrada: ${n} unidade(s) para ${c.name}` });
       Store.save(); closeModal(); rerenderPage(); toast(`Entrega registrada: ${n} unidade(s) para ${c.name}`);
     };
   });
@@ -523,7 +645,7 @@ function renderReports() {
   const s = Store.s;
   $('#page-relatorios').innerHTML = `<div class="pagewrap">
     <div class="ph-h glass"><div><h2>Relatórios</h2><p>Exporte planilhas (abrem no Excel e no Google Planilhas) ou imprima/salve em PDF.</p></div>
-      <div class="seg" id="repSeg">${[['dia', 'Hoje'], ['mes', 'Mês'], ['ano', 'Ano'], ['tudo', 'Tudo']].map(([k, l]) => `<button data-p="${k}" class="${k === repPeriod ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="seg" id="repSeg">${[['dia', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês'], ['ano', 'Ano'], ['tudo', 'Tudo']].map(([k, l]) => `<button data-p="${k}" class="${k === repPeriod ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="grid g4">
       ${[['estoque', 'Estoque completo', 'Produtos por setor e marca, preço em R$ e US$ e valor por caixa'], ['saidas', 'Saídas', 'Distribuição do período escolhido, com clínica e modo'], ['clinicas', 'Clínicas', 'Clínicas, responsáveis, modo e produtos com cada uma'], ['metas', 'Metas', 'Metas e progresso atual']].map(([k, t, d]) => `<div class="kpi glass"><div class="l">${t}</div><p style="font-size:.8rem;color:#475569;min-height:38px">${d}</p><button class="btn sm" data-exp="${k}">Exportar CSV</button></div>`).join('')}
     </div>
@@ -560,7 +682,7 @@ function exportCsv(kind) {
     download(`clinicas-${d}.csv`, csv(rows));
   } else {
     const rows = [['Meta', 'Período', 'Aplicada a', 'Medida', 'Alvo', 'Atual', '%']];
-    Store.data.goals.forEach(g => { const { cur, pct } = goalProgress(g); rows.push([g.name || scopeLabel(g), { dia: 'Diária', mes: 'Mensal', ano: 'Anual' }[g.period], scopeLabel(g), g.metric === 'valor' ? 'Faturamento R$' : 'Unidades', g.target, g.metric === 'valor' ? br(cur) : cur, pct.toFixed(0) + '%']); });
+    Store.data.goals.forEach(g => { const { cur, pct } = goalProgress(g); rows.push([g.name || scopeLabel(g), { dia: 'Diária', semana: 'Semanal', mes: 'Mensal', ano: 'Anual' }[g.period], scopeLabel(g), g.metric === 'valor' ? 'Faturamento R$' : 'Unidades', g.target, g.metric === 'valor' ? br(cur) : cur, pct.toFixed(0) + '%']); });
     download(`metas-${d}.csv`, csv(rows));
   }
   toast('Planilha exportada');

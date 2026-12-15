@@ -10,8 +10,11 @@ const BELT_Y = .82, BELT_SPEED = .8;
 // paleta única: aço claro, azul Buy Club, grafite, amarelo de segurança e papelão
 const C = { steel: 0xdfe3e8, steel2: 0xb9c0c9, blue: 0x2563eb, dark: 0x1f2329, safety: 0xf5b80f, orange: 0xf59e0b, white: 0xf3f5f7 };
 const CARDBOARD = 0xc79a62;
-const FILL = .26; // ocupação das prateleiras: bem menos caixas que a referência
-const BAYS = 22, PAIRS = 2; // tamanho do galpão (vãos por fileira, corredores por setor)
+const FILL = .22; // ocupação das prateleiras: bem menos caixas que a referência
+const BAYS = 24; // vãos por fileira
+// corredores por setor (14 no total, como a planta de referência); Coreanos tem mais produtos
+const AISLES_OF = { pep: 4, kor: 5, cos: 2, perf: 3 };
+const PCY = .5; // altura da esteira de paletes
 
 export const SECTORS = [
   { id: 'pep', name: 'Peptídeos', color: '#3b82f6' },
@@ -132,106 +135,6 @@ function mesh(geo, material, x = 0, y = 0, z = 0, shadow = true) {
   return m;
 }
 
-// ---------- People ----------
-const SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
-function makePerson(o = {}) {
-  const g = new THREE.Group();
-  const rig = new THREE.Group(); g.add(rig);
-  const skin = new THREE.MeshStandardMaterial({ color: o.skin ?? SKINS[0], roughness: .75 });
-  const shirt = new THREE.MeshStandardMaterial({ color: o.shirt ?? 0x334155, roughness: .75 });
-  const pants = new THREE.MeshStandardMaterial({ color: o.pants ?? 0x1e293b, roughness: .85 });
-  const shoes = new THREE.MeshStandardMaterial({ color: o.shoes ?? 0x111111, roughness: .6 });
-  const hairM = new THREE.MeshStandardMaterial({ color: o.hair ?? 0x2b1a0e, roughness: .9 });
-
-  const leg = side => {
-    const hip = new THREE.Group(); hip.position.set(side * .09, .88, 0);
-    hip.add(mesh(new THREE.CapsuleGeometry(.072, .28, 4, 10), pants, 0, -.21, 0));
-    const knee = new THREE.Group(); knee.position.y = -.42; hip.add(knee);
-    knee.add(mesh(new THREE.CapsuleGeometry(.062, .28, 4, 10), pants, 0, -.2, 0));
-    knee.add(mesh(new THREE.BoxGeometry(.12, .08, .25), shoes, 0, -.43, .045));
-    rig.add(hip); return [hip, knee];
-  };
-  const [hipL, kneeL] = leg(-1), [hipR, kneeR] = leg(1);
-  rig.add(mesh(new THREE.BoxGeometry(.32, .17, .2), pants, 0, .92, 0));
-  const torso = mesh(new THREE.CapsuleGeometry(.17, .34, 6, 14), shirt, 0, 1.2, 0); torso.scale.z = .68; rig.add(torso);
-  if (o.vest) {
-    const vm = new THREE.MeshStandardMaterial({ color: o.vest, roughness: .55, emissive: o.vest, emissiveIntensity: .12 });
-    const v = mesh(new THREE.CapsuleGeometry(.178, .24, 6, 14), vm, 0, 1.2, 0); v.scale.z = .72; rig.add(v);
-    const sm = mat('reflect', { color: 0xe5e7eb, metalness: .3, roughness: .25, emissive: 0x9ca3af, emissiveIntensity: .35 });
-    for (const y of [1.11, 1.28]) { const s = mesh(new THREE.CylinderGeometry(.186, .186, .035, 16), sm, 0, y, 0, false); s.scale.z = .74; rig.add(s); }
-  }
-  if (o.boss) { // camisa clara + gravata sob o blazer
-    rig.add(mesh(new THREE.BoxGeometry(.11, .26, .01), mat('shirtW', { color: 0xf8fafc, roughness: .6 }), 0, 1.3, .118, false));
-    rig.add(mesh(new THREE.BoxGeometry(.035, .22, .012), new THREE.MeshStandardMaterial({ color: o.tie ?? 0x1d4ed8 }), 0, 1.28, .126, false));
-  }
-  rig.add(mesh(new THREE.CylinderGeometry(.05, .055, .08, 10), skin, 0, 1.585, 0));
-  const head = new THREE.Group(); head.position.y = 1.72; rig.add(head);
-  head.add(mesh(new THREE.SphereGeometry(.125, 20, 16), skin));
-  const eye = mat('eye', { color: 0x0f172a });
-  for (const x of [-.042, .042]) head.add(mesh(new THREE.SphereGeometry(.014, 8, 6), eye, x, .015, .116, false));
-  if (o.helmet) {
-    const hm = new THREE.MeshStandardMaterial({ color: o.helmet, roughness: .35 });
-    head.add(mesh(new THREE.SphereGeometry(.142, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), hm, 0, .03, 0));
-    const brim = mesh(new THREE.CylinderGeometry(.17, .17, .018, 20), hm, 0, .035, .03); head.add(brim);
-  } else {
-    const hair = mesh(new THREE.SphereGeometry(.132, 18, 12, 0, Math.PI * 2, 0, Math.PI * .55), hairM, 0, .012, -.008); head.add(hair);
-    if (o.beard) head.add(mesh(new THREE.SphereGeometry(.112, 14, 10, 0, Math.PI * 2, Math.PI * .55, Math.PI * .45), hairM, 0, -.01, .012));
-  }
-  const arm = side => {
-    const sh = new THREE.Group(); sh.position.set(side * .235, 1.43, 0);
-    sh.add(mesh(new THREE.CapsuleGeometry(.055, .2, 4, 10), o.vest || o.boss ? shirt : shirt, 0, -.15, 0));
-    const el = new THREE.Group(); el.position.y = -.3; sh.add(el);
-    el.add(mesh(new THREE.CapsuleGeometry(.048, .18, 4, 10), o.boss ? shirt : skin, 0, -.13, 0));
-    el.add(mesh(new THREE.SphereGeometry(.052, 10, 8), skin, 0, -.28, 0));
-    rig.add(sh); return [sh, el];
-  };
-  const [shL, elL] = arm(-1), [shR, elR] = arm(1);
-  if (o.tablet) { const t = mesh(new THREE.BoxGeometry(.2, .28, .015), glassM(), 0, -.3, .06); t.rotation.x = -.5; elR.add(t); }
-  const carry = new THREE.Group(); carry.position.set(0, 1.1, .36); carry.visible = false; rig.add(carry);
-  g.userData.parts = { rig, hipL, hipR, kneeL, kneeR, shL, shR, elL, elR, head, carry };
-  return g;
-}
-function poseSit(p, k = 1) {
-  const q = p.userData.parts;
-  q.rig.position.y = -.38 * k;
-  q.hipL.rotation.x = q.hipR.rotation.x = -1.5 * k;
-  q.kneeL.rotation.x = q.kneeR.rotation.x = 1.5 * k;
-}
-
-// ---------- Forklift ----------
-function makeForklift(color = C.safety) {
-  const g = new THREE.Group();
-  const body = new THREE.MeshStandardMaterial({ color, roughness: .4, metalness: .15 });
-  const add = (geo, m, x, y, z) => { const o = mesh(geo, m, x, y, z); g.add(o); return o; };
-  add(new THREE.BoxGeometry(1.15, .55, 1.5), body, 0, .55, -.15);
-  const cw = add(new THREE.CylinderGeometry(.58, .58, .62, 24, 1, false, 0, Math.PI), darkMetal(), 0, .78, -.88); cw.rotation.set(Math.PI / 2, 0, Math.PI / 2); cw.scale.set(1, 1, .55);
-  add(new THREE.BoxGeometry(1.1, .5, .45), body, 0, .98, -.72);
-  for (const [x, z, r] of [[-.5, .42, .27], [.5, .42, .27], [-.5, -.62, .23], [.5, -.62, .23]]) {
-    const w = add(new THREE.CylinderGeometry(r, r, .22, 20), rubber(), x, r, z); w.rotation.z = Math.PI / 2;
-    const h = add(new THREE.CylinderGeometry(r * .55, r * .55, .23, 14), metal(), x, r, z); h.rotation.z = Math.PI / 2;
-  }
-  add(new THREE.BoxGeometry(.5, .12, .45), mat('seat', { color: 0x111827, roughness: .8 }), 0, .88, -.3);
-  add(new THREE.BoxGeometry(.5, .45, .1), mat('seat', { color: 0x111827, roughness: .8 }), 0, 1.1, -.52);
-  const wheel = add(new THREE.TorusGeometry(.13, .02, 6, 18), darkMetal(), 0, 1.22, .18); wheel.rotation.x = -1;
-  for (const [x, z] of [[-.5, .48], [.5, .48], [-.5, -.55], [.5, -.55]]) add(new THREE.BoxGeometry(.06, 1.35, .06), darkMetal(), x, 1.5, z);
-  add(new THREE.BoxGeometry(1.08, .05, 1.12), darkMetal(), 0, 2.18, -.03);
-  for (let i = -2; i <= 2; i++) add(new THREE.BoxGeometry(.03, .03, 1.05), darkMetal(), i * .2, 2.21, -.03);
-  const beacon = add(new THREE.SphereGeometry(.07, 12, 8), new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7a00, emissiveIntensity: 1.5 }), .38, 2.27, -.45);
-  // mastro duplo
-  for (const x of [-.36, .36]) { add(new THREE.BoxGeometry(.09, 2.5, .12), darkMetal(), x, 1.3, .78); add(new THREE.BoxGeometry(.07, 2.3, .08), metal(), x * .85, 1.3, .84); }
-  add(new THREE.BoxGeometry(.8, .08, .1), darkMetal(), 0, 2.5, .78);
-  add(new THREE.CylinderGeometry(.04, .04, 2.1, 8), metal(), 0, 1.15, .74);
-  const forks = new THREE.Group(); forks.position.set(0, .14, .9); g.add(forks);
-  forks.add(mesh(new THREE.BoxGeometry(.82, .42, .06), darkMetal(), 0, .22, 0));
-  for (const x of [-.25, .25]) forks.add(mesh(new THREE.BoxGeometry(.1, .045, 1.05), metal(), x, 0, .53));
-  const load = new THREE.Group(); load.position.set(0, -.12, .58); forks.add(load);
-  addSensors(g, 1.1, 1.0);
-  const driver = makePerson({ shirt: 0x1f2937, vest: 0xff7a00, helmet: 0xfacc15, skin: SKINS[1] });
-  poseSit(driver); driver.position.set(0, .5, -.3); g.add(driver);
-  g.userData.parts = { forks, load, driver, beacon, lift: forks, liftDown: .12, liftUp: .42, reach: 1.48 };
-  return g;
-}
-
 function makePallet() {
   const g = new THREE.Group();
   const wood = mat('wood', { color: 0xb07d4f, roughness: .9 });
@@ -248,61 +151,6 @@ function makePalletStack(layers = 2, wrap = true) {
   if (wrap) {
     const w = new THREE.Mesh(new THREE.BoxGeometry(1.1, layers * .39 + .02, 1.0), mat('wrap', { color: 0xe2e8f0, transparent: true, opacity: .18, roughness: .1, depthWrite: false }));
     w.position.y = .13 + layers * .39 / 2; g.add(w);
-  }
-  return g;
-}
-
-// ---------- Truck ----------
-let truckSideTex;
-function makeTruck(cabColor = 0x1d4ed8) {
-  const g = new THREE.Group();
-  const white = mat('twhite', { color: 0xf4f6f8, roughness: .4, metalness: .1 });
-  const blue = mat('tblue', { color: 0x1f6fb5, roughness: .45 });
-  const dark = darkMetal();
-  truckSideTex = truckSideTex || canvasTex(1024, 320, (c, W, H) => {
-    c.fillStyle = '#1f6fb5'; c.fillRect(0, 0, W, H);
-    c.strokeStyle = 'rgba(255,255,255,.08)'; c.lineWidth = 2; for (let x = 0; x < W; x += 22) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
-    c.fillStyle = '#ffffff'; c.font = 'italic 800 120px Arial'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText('Buy Club', W * .46, H / 2 - 16);
-    c.font = '700 30px Arial'; c.fillText('LOGÍSTICA · ENTREGA EM TODO O BRASIL', W * .46, H / 2 + 66);
-    c.strokeStyle = '#f59e0b'; c.lineWidth = 14; c.beginPath(); c.arc(W * .86, H / 2, 70, -1.2, 1.9); c.stroke();
-  });
-  const side = new THREE.MeshStandardMaterial({ map: truckSideTex, roughness: .5 });
-  // trailer (rear at +4.2)
-  // hollow trailer: open rear, dark interior, doors swung open against the sides
-  const inner = mat('tinner', { color: 0x2a2f37, roughness: .85, side: THREE.BackSide });
-  g.add(mesh(new THREE.BoxGeometry(8.84, 2.56, 2.36), inner, -.26, 2.52, 0, false));
-  g.add(mesh(new THREE.BoxGeometry(8.9, .1, 2.5), mat('tfloor', { color: 0x3b4048, roughness: .9 }), -.25, 1.2, 0));
-  g.add(mesh(new THREE.BoxGeometry(8.9, .12, 2.52), mat('troof', { color: 0xf4f6f8, roughness: .3, transparent: true, opacity: .22, depthWrite: false }), -.25, 3.86, 0, false));
-  for (const z of [-1.23, 1.23]) { g.add(mesh(new THREE.BoxGeometry(8.9, 2.72, .05), [blue, blue, white, dark, side, side], -.25, 2.5, z)); }
-  g.add(mesh(new THREE.BoxGeometry(.06, 2.72, 2.5), blue, -4.68, 2.5, 0));
-  for (const z of [-1, 1]) { g.add(mesh(new THREE.BoxGeometry(.05, 2.7, .05), dark, 4.2, 2.5, z * 1.24, false)); g.add(mesh(new THREE.BoxGeometry(1.2, 2.6, .04), mat('tdoor', { color: 0xe5e7eb, roughness: .5 }), 3.62, 2.5, z * 1.29, false)); }
-  g.add(mesh(new THREE.BoxGeometry(8.6, .2, 1.0), dark, -.3, 1.05, 0));
-  for (const z of [-1.2, 1.2]) g.add(mesh(new THREE.BoxGeometry(5.4, .14, .05), mat('tguard', { color: 0x9ca3af, metalness: .5 }), -.6, .72, z, false));
-  g.add(mesh(new THREE.BoxGeometry(.08, .2, 2.4), dark, 4.15, .7, 0, false));
-  for (const x of [1.9, 2.9, 3.9 - 0.15]) for (const z of [-1.05, 1.05]) {
-    const w = mesh(new THREE.CylinderGeometry(.48, .48, .34, 22), rubber(), x - .2, .48, z); w.rotation.x = Math.PI / 2; g.add(w);
-    const h = mesh(new THREE.CylinderGeometry(.24, .24, .35, 14), metal(), x - .2, .48, z); h.rotation.x = Math.PI / 2; g.add(h);
-  }
-  // tractor (front at -x)
-  const cab = mat('tcab', { color: 0xf8fafc, roughness: .35, metalness: .15 });
-  const stripe = new THREE.MeshStandardMaterial({ color: cabColor, roughness: .4 });
-  g.add(mesh(new THREE.BoxGeometry(6.0, .32, 1.0), dark, -6.0, .85, 0));
-  g.add(mesh(new THREE.BoxGeometry(2.2, 2.55, 2.45), cab, -7.45, 2.15, 0));
-  g.add(mesh(new THREE.BoxGeometry(2.0, .5, 2.4), cab, -7.35, 3.6, 0));
-  g.add(mesh(new THREE.BoxGeometry(2.22, .35, 2.47), stripe, -7.45, 1.35, 0, false));
-  g.add(mesh(new THREE.BoxGeometry(.05, 1.1, 2.15), glassM(), -8.56, 2.75, 0, false));
-  for (const z of [-1.23, 1.23]) { g.add(mesh(new THREE.BoxGeometry(.9, .75, .02), glassM(), -7.8, 2.75, z, false)); g.add(mesh(new THREE.BoxGeometry(.12, .5, .08), dark, -8.65, 2.75, z * 1.1, false)); }
-  g.add(mesh(new THREE.BoxGeometry(.1, .7, 1.7), dark, -8.56, 1.75, 0, false));
-  g.add(mesh(new THREE.BoxGeometry(.25, .35, 2.5), dark, -8.55, .85, 0));
-  { const t = mesh(new THREE.CylinderGeometry(.3, .3, 1.1, 16), metal(), -6.1, .85, 1.0); t.rotation.z = Math.PI / 2; g.add(t); }
-  g.add(mesh(new THREE.BoxGeometry(1.2, .14, 1.3), dark, -5.2, 1.08, 0, false));
-  const hl = mat('hlight', { color: 0xffffff, emissive: 0xfff3c4, emissiveIntensity: 1.2 });
-  for (const z of [-.95, .95]) g.add(mesh(new THREE.BoxGeometry(.06, .16, .34), hl, -8.69, 1.05, z, false));
-  const tl = mat('tlight', { color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1 });
-  for (const z of [-1.05, 1.05]) g.add(mesh(new THREE.BoxGeometry(.05, .12, .26), tl, 4.24, .9, z, false));
-  for (const x of [-7.6, -5.3, -4.4]) for (const z of [-1.08, 1.08]) {
-    const w = mesh(new THREE.CylinderGeometry(.5, .5, .36, 22), rubber(), x, .5, z); w.rotation.x = Math.PI / 2; g.add(w);
-    const h = mesh(new THREE.CylinderGeometry(.27, .27, .37, 14), metal(), x, .5, z); h.rotation.x = Math.PI / 2; g.add(h);
   }
   return g;
 }
@@ -404,6 +252,252 @@ function makeRobotArm() {
   for (const sx of [-.24, .24]) wrist.add(mesh(new THREE.BoxGeometry(.03, .1, .42), dark, sx, -.23, 0, false));
   const held = mesh(new THREE.BoxGeometry(.48, .36, .44), cardboardMat(), 0, -.39, 0); wrist.add(held);
   g.userData.parts = { turn, a1, a2, wrist, held };
+  return g;
+}
+
+// ---------- People: real adult proportions (pelvis, spine, neck, upper and lower arms, hands, feet) ----------
+const SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
+const PGEO = {};
+const pg = (k, f) => PGEO[k] || (PGEO[k] = f());
+function makePerson(o = {}) {
+  const g = new THREE.Group();
+  const rig = new THREE.Group(); g.add(rig);
+  const sk = o.skin ?? SKINS[0];
+  const skin = mat('skin' + sk, { color: sk, roughness: .7 });
+  const shirt = mat('shirt' + (o.shirt ?? 0x334155), { color: o.shirt ?? 0x334155, roughness: .8 });
+  const pants = mat('pants' + (o.pants ?? 0x1e293b), { color: o.pants ?? 0x1e293b, roughness: .85 });
+  const shoes = mat('shoes' + (o.shoes ?? 0x15171a), { color: o.shoes ?? 0x15171a, roughness: .55 });
+  const hairM = mat('hair' + (o.hair ?? 0x2b1a0e), { color: o.hair ?? 0x2b1a0e, roughness: .9 });
+  const glove = o.gloves ? mat('glove', { color: 0x6b7280, roughness: .8 }) : skin;
+  // legs: hip -> knee -> foot
+  const leg = side => {
+    const hip = new THREE.Group(); hip.position.set(side * .095, .93, 0); rig.add(hip);
+    hip.add(mesh(pg('thigh', () => new THREE.CapsuleGeometry(.07, .31, 4, 12)), pants, 0, -.22, 0));
+    const knee = new THREE.Group(); knee.position.y = -.45; hip.add(knee);
+    knee.add(mesh(pg('shin', () => new THREE.CapsuleGeometry(.056, .31, 4, 12)), pants, 0, -.2, 0));
+    const foot = mesh(pg('foot', () => { const b = new THREE.BoxGeometry(.1, .075, .27); b.translate(0, 0, .045); return b; }), shoes, 0, -.43, 0); knee.add(foot);
+    return [hip, knee];
+  };
+  const [hipL, kneeL] = leg(-1), [hipR, kneeR] = leg(1);
+  const pelvis = mesh(pg('pelvis', () => new THREE.SphereGeometry(.16, 16, 10)), pants, 0, .95, 0); pelvis.scale.set(1.05, .6, .74); rig.add(pelvis);
+  if (!o.boss) rig.add(mesh(pg('belt', () => new THREE.CylinderGeometry(.162, .162, .04, 18)), mat('belt', { color: 0x1c1917, roughness: .6 }), 0, 1.0, 0, false)).children.at(-1).scale.z = .74;
+  // spine: chest, shoulders, neck and head bend together
+  const spine = new THREE.Group(); spine.position.y = 1.0; rig.add(spine);
+  const torso = mesh(pg('torso', () => { const c = new THREE.CapsuleGeometry(.165, .22, 8, 16); return c; }), shirt, 0, .21, 0); torso.scale.set(1.02, 1, .62); spine.add(torso);
+  const chest = mesh(pg('chest', () => new THREE.SphereGeometry(.17, 16, 12)), shirt, 0, .33, .0); chest.scale.set(1.12, .55, .66); spine.add(chest);
+  if (o.vest) {
+    const vm = mat('vest' + o.vest, { color: o.vest, roughness: .55, emissive: o.vest, emissiveIntensity: .12 });
+    const v = mesh(pg('vest', () => new THREE.CapsuleGeometry(.172, .2, 8, 16)), vm, 0, .23, 0); v.scale.set(1.04, 1, .66); spine.add(v);
+    const sm = mat('reflect', { color: 0xe5e7eb, metalness: .3, roughness: .25, emissive: 0x9ca3af, emissiveIntensity: .35 });
+    for (const y of [.13, .29]) { const s = mesh(pg('vstripe', () => new THREE.CylinderGeometry(.178, .178, .03, 18)), sm, 0, y, 0, false); s.scale.z = .68; spine.add(s); }
+  }
+  if (o.boss) { // blazer open over a light shirt and tie
+    spine.add(mesh(pg('shirtV', () => new THREE.BoxGeometry(.12, .24, .01)), mat('shirtW', { color: 0xf8fafc, roughness: .6 }), 0, .3, .104, false));
+    spine.add(mesh(pg('tie', () => new THREE.BoxGeometry(.036, .2, .012)), mat('tie' + (o.tie ?? 0x1d4ed8), { color: o.tie ?? 0x1d4ed8 }), 0, .28, .112, false));
+    for (const s of [-1, 1]) { const l = mesh(pg('lapel', () => new THREE.BoxGeometry(.05, .2, .012)), shirt, s * .055, .32, .108, false); l.rotation.z = s * .35; spine.add(l); }
+  }
+  spine.add(mesh(pg('neck', () => new THREE.CylinderGeometry(.046, .052, .1, 12)), skin, 0, .5, 0));
+  const head = new THREE.Group(); head.position.y = .62; spine.add(head);
+  const skull = mesh(pg('head', () => new THREE.SphereGeometry(.112, 22, 18)), skin, 0, 0, 0); skull.scale.set(.92, 1.08, 1); head.add(skull);
+  head.add(mesh(pg('jaw', () => new THREE.SphereGeometry(.08, 14, 10)), skin, 0, -.055, .03)).children.at(-1).scale.set(1, .7, .9);
+  head.add(mesh(pg('nose', () => new THREE.BoxGeometry(.026, .04, .03)), skin, 0, -.005, .113, false));
+  for (const s of [-1, 1]) head.add(mesh(pg('ear', () => new THREE.SphereGeometry(.024, 8, 6)), skin, s * .103, 0, 0, false));
+  const eye = mat('eye', { color: 0x0f172a, roughness: .3 });
+  for (const s of [-1, 1]) { head.add(mesh(pg('eye', () => new THREE.SphereGeometry(.013, 8, 6)), eye, s * .037, .018, .1, false)); head.add(mesh(pg('brow', () => new THREE.BoxGeometry(.035, .008, .01)), hairM, s * .037, .043, .104, false)); }
+  if (o.helmet) {
+    const hm = mat('helmet' + o.helmet, { color: o.helmet, roughness: .35 });
+    head.add(mesh(pg('helmet', () => new THREE.SphereGeometry(.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), hm, 0, .03, 0));
+    head.add(mesh(pg('brim', () => { const b = new THREE.CylinderGeometry(.135, .135, .014, 20); b.scale(1, 1, 1.15); b.translate(0, 0, .02); return b; }), hm, 0, .035, 0));
+  } else {
+    const hair = mesh(pg('hair', () => new THREE.SphereGeometry(.12, 18, 12, 0, Math.PI * 2, 0, Math.PI * .5)), hairM, 0, .02, -.006); hair.scale.set(.96, 1.05, 1.04); head.add(hair);
+    head.add(mesh(pg('hairBack', () => new THREE.SphereGeometry(.112, 14, 10, 0, Math.PI * 2, Math.PI * .45, Math.PI * .25)), hairM, 0, .0, -.012));
+    if (o.beard) head.add(mesh(pg('beard', () => new THREE.SphereGeometry(.1, 14, 10, 0, Math.PI * 2, Math.PI * .58, Math.PI * .35)), hairM, 0, -.02, .02));
+  }
+  // arms: shoulder -> elbow -> hand
+  const arm = side => {
+    const sh = new THREE.Group(); sh.position.set(side * .205, .4, 0); sh.rotation.z = side * .06; spine.add(sh);
+    sh.add(mesh(pg('upperArm', () => new THREE.CapsuleGeometry(.052, .19, 4, 10)), shirt, 0, -.14, 0));
+    const el = new THREE.Group(); el.position.y = -.285; sh.add(el);
+    el.add(mesh(pg('foreArm', () => new THREE.CapsuleGeometry(.044, .18, 4, 10)), o.shortSleeve ? skin : shirt, 0, -.12, 0));
+    const hand = new THREE.Group(); hand.position.y = -.265; el.add(hand);
+    hand.add(mesh(pg('palm', () => new THREE.BoxGeometry(.075, .09, .035)), glove, 0, -.045, 0));
+    hand.add(mesh(pg('thumb', () => new THREE.BoxGeometry(.022, .05, .022)), glove, side * -.04, -.03, .015, false));
+    return [sh, el, hand];
+  };
+  const [shL, elL, handL] = arm(-1), [shR, elR, handR] = arm(1);
+  if (o.tablet) { const t = mesh(new THREE.BoxGeometry(.18, .25, .012), glassM(), 0, -.06, .04); t.rotation.x = -.4; handL.add(t); }
+  const carry = new THREE.Group(); carry.position.set(0, .12, .36); carry.visible = false; spine.add(carry);
+  g.userData.parts = { rig, pelvis, spine, hipL, hipR, kneeL, kneeR, shL, shR, elL, elR, handL, handR, head, carry };
+  return g;
+}
+function poseSit(p, k = 1) {
+  const q = p.userData.parts;
+  q.rig.position.y = -.4 * k;
+  q.hipL.rotation.x = q.hipR.rotation.x = -1.5 * k;
+  q.kneeL.rotation.x = q.kneeR.rotation.x = 1.45 * k;
+  q.spine.rotation.x = .04 * k;
+}
+// arms in a fixed pose (driving, holding a tiller)
+function poseArms(p, sx, ex, sz = 0) {
+  const q = p.userData.parts;
+  q.shL.rotation.x = q.shR.rotation.x = sx; q.elL.rotation.x = q.elR.rotation.x = ex;
+  q.shL.rotation.z = -sz; q.shR.rotation.z = sz;
+}
+
+// ---------- wheels that really turn (parts.wheels) ----------
+function wheel(g, x, y, z, r, w, list) {
+  const wg = new THREE.Group(); wg.position.set(x, y, z); g.add(wg);
+  const tire = mesh(pg('tire' + r + w, () => { const c = new THREE.CylinderGeometry(r, r, w, 22); c.rotateZ(Math.PI / 2); return c; }), rubber()); wg.add(tire);
+  const rim = mesh(pg('rim' + r + w, () => { const c = new THREE.CylinderGeometry(r * .62, r * .62, w + .01, 16); c.rotateZ(Math.PI / 2); return c; }), mat('rim', { color: 0xd4d8de, metalness: .35, roughness: .35 }), 0, 0, 0, false); wg.add(rim);
+  const hub = mesh(pg('hub' + r + w, () => { const c = new THREE.CylinderGeometry(r * .22, r * .22, w + .03, 10); c.rotateZ(Math.PI / 2); return c; }), darkMetal(), 0, 0, 0, false); wg.add(hub);
+  for (let i = 0; i < 4; i++) { const b = mesh(pg('lug' + r, () => new THREE.BoxGeometry(w + .02, r * .9, r * .09)), darkMetal(), 0, 0, 0, false); b.rotation.x = i * Math.PI / 4; wg.add(b); }
+  wg.userData.r = r; list.push(wg); return wg;
+}
+
+// ---------- Forklift: counterbalanced electric truck with overhead guard, mast, chains and a seated driver ----------
+function makeForklift(color = C.safety) {
+  const g = new THREE.Group();
+  const body = mat('fkBody' + color, { color, roughness: .45, metalness: .1 });
+  const blk = mat('fkBlack', { color: 0x1b1e23, roughness: .6 }), dm = darkMetal(), steel = metal();
+  const add = (geo, m, x, y, z, sh = true) => { const o = mesh(geo, m, x, y, z, sh); g.add(o); return o; };
+  const wheels = [];
+  add(new THREE.BoxGeometry(1.08, .4, 1.5), body, 0, .52, -.1);
+  add(new THREE.BoxGeometry(1.12, .12, 1.56), blk, 0, .28, -.1);
+  add(new THREE.BoxGeometry(1.1, .6, .42), dm, 0, .66, -.86); // counterweight
+  { const cw = add(new THREE.CylinderGeometry(.55, .55, .6, 24, 1, false, 0, Math.PI), dm, 0, .66, -1.07); cw.rotation.set(Math.PI / 2, 0, Math.PI / 2); cw.scale.set(1, 1, .3); }
+  add(new THREE.BoxGeometry(1.0, .04, .08), mat('fkStripe', { color: 0x111111, roughness: .6 }), 0, .9, -1.08, false);
+  add(new THREE.BoxGeometry(.92, .14, .76), body, 0, .79, -.28); // battery hood
+  add(new THREE.BoxGeometry(.5, .1, .44), mat('seat', { color: 0x111827, roughness: .8 }), 0, .91, -.32);
+  { const b = add(new THREE.BoxGeometry(.5, .46, .09), mat('seat', { color: 0x111827, roughness: .8 }), 0, 1.16, -.55); b.rotation.x = -.15; }
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(.05, .06, .36), blk, s * .27, 1.03, -.32, false);
+  // dashboard, steering column and wheel
+  add(new THREE.BoxGeometry(.62, .28, .2), blk, 0, .88, .4);
+  add(new THREE.BoxGeometry(.24, .1, .02), mat('fkScreen', { color: 0x0b1220, emissive: 0x22c55e, emissiveIntensity: .5 }), 0, 1.0, .29, false);
+  { const c = add(new THREE.CylinderGeometry(.03, .03, .42, 8), dm, 0, 1.08, .3, false); c.rotation.x = -.55; }
+  const steer = new THREE.Group(); steer.position.set(0, 1.24, .17); steer.rotation.x = -1.0; g.add(steer);
+  steer.add(mesh(new THREE.TorusGeometry(.15, .018, 8, 22), blk, 0, 0, 0, false));
+  for (let i = 0; i < 3; i++) { const sp = mesh(new THREE.BoxGeometry(.012, .15, .012), blk, 0, 0, 0, false); sp.rotation.z = i * Math.PI * 2 / 3; sp.position.set(Math.sin(i * 2.09) * .075, Math.cos(i * 2.09) * .075, 0); steer.add(sp); }
+  // overhead guard
+  for (const s of [-1, 1]) { add(new THREE.BoxGeometry(.06, 1.4, .06), dm, s * .5, 1.48, -.62); const f = add(new THREE.BoxGeometry(.06, 1.45, .06), dm, s * .5, 1.48, .38); f.rotation.x = -.18; }
+  add(new THREE.BoxGeometry(1.06, .05, 1.12), dm, 0, 2.18, -.12);
+  for (let i = -2; i <= 2; i++) add(new THREE.BoxGeometry(.03, .03, 1.05), dm, i * .2, 2.21, -.12, false);
+  const beacon = add(new THREE.CylinderGeometry(.06, .07, .12, 12), new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7a00, emissiveIntensity: 1.5 }), .38, 2.28, -.55, false);
+  const hl = mat('hlight', { color: 0xffffff, emissive: 0xfff3c4, emissiveIntensity: 1.2 });
+  for (const s of [-1, 1]) { add(new THREE.BoxGeometry(.1, .08, .06), hl, s * .5, 2.0, .5, false); add(new THREE.BoxGeometry(.12, .08, .02), glassM(), s * .62, 1.7, .42, false); add(new THREE.BoxGeometry(.12, .02, .02), dm, s * .56, 1.7, .42, false); }
+  add(new THREE.BoxGeometry(.5, .06, .05), mat('tlight', { color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1 }), 0, 1.0, -1.1, false);
+  // mast: outer and inner rails, cross beams, chains, tilt cylinders, lift cylinder
+  for (const s of [-1, 1]) {
+    add(new THREE.BoxGeometry(.1, 2.5, .13), dm, s * .37, 1.3, .8);
+    add(new THREE.BoxGeometry(.07, 2.35, .09), steel, s * .3, 1.32, .86);
+    add(new THREE.BoxGeometry(.025, 2.2, .025), mat('chain', { color: 0x2a2a2a, metalness: .5, roughness: .5 }), s * .16, 1.3, .9, false);
+    const tc = add(new THREE.CylinderGeometry(.04, .04, .45, 8), steel, s * .44, .85, .62, false); tc.rotation.x = 1.15;
+  }
+  for (const y of [.25, 1.3, 2.5]) add(new THREE.BoxGeometry(.84, .08, .1), dm, 0, y, .8);
+  add(new THREE.CylinderGeometry(.045, .045, 2.0, 10), steel, 0, 1.1, .76, false);
+  // fork carriage with load backrest and L-shaped forks
+  const forks = new THREE.Group(); forks.position.set(0, .14, .92); g.add(forks);
+  forks.add(mesh(new THREE.BoxGeometry(.84, .1, .06), dm, 0, .05, 0));
+  forks.add(mesh(new THREE.BoxGeometry(.84, .08, .05), dm, 0, .42, 0));
+  for (let i = -3; i <= 3; i++) forks.add(mesh(new THREE.BoxGeometry(.03, .75, .03), dm, i * .13, .5, 0, false));
+  forks.add(mesh(new THREE.BoxGeometry(.84, .05, .04), dm, 0, .88, 0, false));
+  for (const x of [-.25, .25]) { forks.add(mesh(new THREE.BoxGeometry(.1, .42, .05), steel, x, .2, .03)); forks.add(mesh(new THREE.BoxGeometry(.1, .045, 1.05), steel, x, 0, .55)); }
+  const load = new THREE.Group(); load.position.set(0, -.12, .56); forks.add(load);
+  // wheels: big drive wheels at the front, steer wheels at the back
+  for (const s of [-1, 1]) { wheel(g, s * .5, .28, .42, .28, .24, wheels); wheel(g, s * .46, .22, -.66, .22, .18, wheels); }
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(.06, .2, .6), body, s * .56, .58, .42, false);
+  addSensors(g, 1.1, 1.0);
+  const driver = makePerson({ shirt: 0x1f2937, vest: 0xff7a00, helmet: 0xfacc15, skin: SKINS[1], gloves: true });
+  poseSit(driver); poseArms(driver, -.9, -.45, .12); driver.position.set(0, .45, -.32); g.add(driver);
+  g.userData.parts = { forks, load, driver, beacon, lift: forks, liftDown: .12, liftUp: .42, reach: 1.48, wheels, steer };
+  return g;
+}
+
+// ---------- Truck: tractor with sleeper cab, deflector, exhausts and mirrors; box trailer with skirts and lights ----------
+let truckSideTex;
+function makeTruck(cabColor = 0x1d4ed8) {
+  const g = new THREE.Group();
+  const white = mat('twhite', { color: 0xf4f6f8, roughness: .4, metalness: .1 });
+  const blue = mat('tblue', { color: 0x1f6fb5, roughness: .45 });
+  const dark = darkMetal(), blk = mat('fkBlack', { color: 0x1b1e23, roughness: .6 }), chrome = mat('chrome', { color: 0xe5e7eb, metalness: .5, roughness: .25 });
+  truckSideTex = truckSideTex || canvasTex(1024, 320, (c, W, H) => {
+    c.fillStyle = '#1f6fb5'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(255,255,255,.08)'; c.lineWidth = 2; for (let x = 0; x < W; x += 22) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+    c.fillStyle = '#ffffff'; c.font = 'italic 800 120px Arial'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText('Buy Club', W * .46, H / 2 - 16);
+    c.font = '700 30px Arial'; c.fillText('LOGÍSTICA · ENTREGA EM TODO O BRASIL', W * .46, H / 2 + 66);
+    c.strokeStyle = '#f59e0b'; c.lineWidth = 14; c.beginPath(); c.arc(W * .86, H / 2, 70, -1.2, 1.9); c.stroke();
+  });
+  const side = new THREE.MeshStandardMaterial({ map: truckSideTex, roughness: .5 });
+  const wheels = [];
+  // trailer (rear at +4.2): open rear, dark interior, doors swung open
+  const inner = mat('tinner', { color: 0x2a2f37, roughness: .85, side: THREE.BackSide });
+  g.add(mesh(new THREE.BoxGeometry(8.84, 2.56, 2.36), inner, -.26, 2.52, 0, false));
+  g.add(mesh(new THREE.BoxGeometry(8.9, .1, 2.5), mat('tfloor', { color: 0x3b4048, roughness: .9 }), -.25, 1.2, 0));
+  g.add(mesh(new THREE.BoxGeometry(8.9, .12, 2.52), mat('troof', { color: 0xf4f6f8, roughness: .3, transparent: true, opacity: .22, depthWrite: false }), -.25, 3.86, 0, false));
+  for (const z of [-1.23, 1.23]) g.add(mesh(new THREE.BoxGeometry(8.9, 2.72, .05), [blue, blue, white, dark, side, side], -.25, 2.5, z));
+  g.add(mesh(new THREE.BoxGeometry(.06, 2.72, 2.5), blue, -4.68, 2.5, 0));
+  for (const z of [-1, 1]) { g.add(mesh(new THREE.BoxGeometry(.05, 2.7, .05), dark, 4.2, 2.5, z * 1.24, false)); g.add(mesh(new THREE.BoxGeometry(1.2, 2.6, .04), mat('tdoor', { color: 0xe5e7eb, roughness: .5 }), 3.62, 2.5, z * 1.29, false)); for (const y of [1.8, 3.2]) g.add(mesh(new THREE.BoxGeometry(.9, .03, .03), chrome, 3.62, y, z * 1.32, false)); }
+  // marker lights along the top edge, rear lights, bumper and mud flaps
+  const amber = mat('amberL', { color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: .9 });
+  for (let x = -4.2; x <= 3.8; x += 2) for (const z of [-1.27, 1.27]) g.add(mesh(new THREE.BoxGeometry(.1, .06, .03), amber, x, 3.78, z, false));
+  const tl = mat('tlight', { color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1 });
+  for (const z of [-1.05, 1.05]) g.add(mesh(new THREE.BoxGeometry(.05, .14, .3), tl, 4.24, .9, z, false));
+  g.add(mesh(new THREE.BoxGeometry(.12, .16, 2.3), mat('bumperY', { color: C.safety, roughness: .6 }), 4.18, .62, 0, false));
+  for (const z of [-1.05, 1.05]) g.add(mesh(new THREE.BoxGeometry(.02, .5, .5), blk, 4.0, .55, z, false));
+  // chassis, side skirts, landing gear, trailer wheels
+  g.add(mesh(new THREE.BoxGeometry(8.6, .2, 1.0), dark, -.3, 1.05, 0));
+  for (const z of [-1.2, 1.2]) g.add(mesh(new THREE.BoxGeometry(3.6, .55, .03), mat('skirt', { color: 0x334155, roughness: .6 }), -1.3, .85, z, false));
+  for (const z of [-.8, .8]) { g.add(mesh(new THREE.BoxGeometry(.1, .9, .1), dark, -3.3, .6, z)); g.add(mesh(new THREE.BoxGeometry(.3, .05, .3), dark, -3.3, .15, z, false)); }
+  for (const x of [1.7, 2.7, 3.55]) for (const z of [-1.05, 1.05]) wheel(g, x - .2, .48, z, .48, .32, wheels);
+  // tractor (front at -x)
+  const cab = mat('tcab', { color: 0xf8fafc, roughness: .35, metalness: .15 });
+  const stripe = new THREE.MeshStandardMaterial({ color: cabColor, roughness: .4 });
+  g.add(mesh(new THREE.BoxGeometry(6.0, .32, 1.0), dark, -6.0, .85, 0));
+  g.add(mesh(new THREE.BoxGeometry(2.2, 2.55, 2.45), cab, -7.45, 2.15, 0));
+  { const d = mesh(new THREE.BoxGeometry(1.5, .7, 2.3), cab, -7.0, 3.75, 0); g.add(d); const df = mesh(new THREE.BoxGeometry(.06, .9, 2.3), cab, -7.72, 3.67, 0); df.rotation.z = -.55; g.add(df); }
+  g.add(mesh(new THREE.BoxGeometry(2.22, .35, 2.47), stripe, -7.45, 1.35, 0, false));
+  { const ws = mesh(new THREE.BoxGeometry(.05, 1.1, 2.15), glassM(), -8.58, 2.75, 0, false); ws.rotation.z = .06; g.add(ws); }
+  for (const z of [-1.23, 1.23]) {
+    g.add(mesh(new THREE.BoxGeometry(.9, .75, .02), glassM(), -7.8, 2.75, z, false));
+    g.add(mesh(new THREE.BoxGeometry(.04, .04, .4), dark, -8.62, 2.9, z * 1.08, false));
+    g.add(mesh(new THREE.BoxGeometry(.08, .5, .2), blk, -8.66, 2.75, z * 1.22, false));
+    g.add(mesh(new THREE.BoxGeometry(.25, .03, .06), chrome, -7.3, 2.2, z * 1.24, false));
+    g.add(mesh(new THREE.BoxGeometry(.5, .06, .3), dark, -7.9, .95, z * 1.12, false));
+    { const ex = mesh(new THREE.CylinderGeometry(.07, .07, 2.1, 10), chrome, -6.25, 2.6, z * .95, false); g.add(ex); }
+  }
+  // grille, bumper, headlights, fuel tank, fifth wheel, tractor wheels
+  g.add(mesh(new THREE.BoxGeometry(.06, .85, 1.5), blk, -8.57, 1.8, 0, false));
+  for (let i = 0; i < 6; i++) g.add(mesh(new THREE.BoxGeometry(.065, .03, 1.42), chrome, -8.58, 1.45 + i * .14, 0, false));
+  g.add(mesh(new THREE.BoxGeometry(.25, .35, 2.5), dark, -8.55, .85, 0));
+  const hlm = mat('hlight', { color: 0xffffff, emissive: 0xfff3c4, emissiveIntensity: 1.2 });
+  for (const z of [-.95, .95]) g.add(mesh(new THREE.BoxGeometry(.06, .16, .36), hlm, -8.69, 1.08, z, false));
+  { const t = mesh(new THREE.CylinderGeometry(.3, .3, 1.1, 16), chrome, -6.1, .85, 1.0); t.rotation.z = Math.PI / 2; g.add(t); }
+  g.add(mesh(new THREE.BoxGeometry(1.2, .14, 1.3), dark, -5.2, 1.08, 0, false));
+  for (const x of [-7.6, -5.3, -4.4]) for (const z of [-1.08, 1.08]) wheel(g, x, .5, z, .5, .34, wheels);
+  g.userData.parts = { wheels };
+  return g;
+}
+
+// ---------- Laptop: opens toward the person (+z), screen on with a live dashboard ----------
+const lapTexCache = {};
+function laptopTex(kind) {
+  return lapTexCache[kind] || (lapTexCache[kind] = canvasTex(512, 320, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0b1324'); gr.addColorStop(1, '#111c34'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#1e293b'; c.fillRect(0, 0, w, 34); c.fillStyle = '#e2e8f0'; c.font = '800 18px Arial'; c.fillText(kind === 'ik' ? 'Buy Club · Pedidos de hoje' : 'Buy Club · Metas da semana', 14, 23);
+    for (let i = 0; i < 3; i++) { c.fillStyle = 'rgba(148,163,184,.14)'; c.fillRect(14 + i * 164, 46, 152, 62); c.fillStyle = ['#60a5fa', '#34d399', '#f472b6'][i]; c.font = '800 26px Arial'; c.fillText(kind === 'ik' ? ['128', '96%', '14'][i] : ['R$ 12k', '68%', '40 un'][i], 26 + i * 164, 86); c.fillStyle = '#94a3b8'; c.font = '600 12px Arial'; c.fillText(kind === 'ik' ? ['pedidos', 'no prazo', 'clínicas'][i] : ['faturamento', 'da meta', 'Synedica'][i], 26 + i * 164, 102); }
+    c.strokeStyle = '#38bdf8'; c.lineWidth = 3; c.beginPath(); const pts = kind === 'ik' ? [.3, .45, .4, .6, .55, .7, .8, .75, .9] : [.2, .35, .3, .5, .62, .58, .72, .85, .9];
+    pts.forEach((v, i) => { const x = 20 + i * 58, y = h - 22 - v * 150; if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.stroke();
+    c.fillStyle = 'rgba(56,189,248,.15)'; c.lineTo(20 + 8 * 58, h - 20); c.lineTo(20, h - 20); c.fill();
+  }));
+}
+function makeLaptop(kind = 'cw') {
+  const g = new THREE.Group();
+  const al = mat('alu', { color: 0xc7cbd1, metalness: .3, roughness: .35 });
+  g.add(mesh(new THREE.BoxGeometry(.34, .016, .23), al, 0, .008, 0));
+  g.add(mesh(new THREE.BoxGeometry(.29, .002, .11), mat('keys', { color: 0x1f2329, roughness: .7 }), 0, .017, -.02, false));
+  g.add(mesh(new THREE.BoxGeometry(.11, .002, .065), mat('pad', { color: 0xb3b8bf, roughness: .4 }), 0, .017, .075, false));
+  const lid = new THREE.Group(); lid.position.set(0, .016, -.113); lid.rotation.x = -.3; g.add(lid);
+  lid.add(mesh(new THREE.BoxGeometry(.34, .225, .008), al, 0, .112, 0));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(.31, .19), new THREE.MeshBasicMaterial({ map: laptopTex(kind), toneMapped: false })); scr.position.set(0, .115, .0045); lid.add(scr);
   return g;
 }
 
@@ -599,30 +693,42 @@ function makeCrane(H) {
   return g;
 }
 
-// ride-on electric pallet jack with an operator on the platform (forks forward = +z)
+// ride-on electric pallet jack with an operator standing on the platform (forks forward = +z)
 function makePalletJack() {
   const g = new THREE.Group();
   const body = mat('jackBody', { color: C.safety, roughness: .45 });
   const dark = mat('jackDark', { color: 0x2b3038, roughness: .6 });
-  g.add(mesh(new THREE.BoxGeometry(.82, .85, .55), body, 0, .52, -.3));
-  g.add(mesh(new THREE.BoxGeometry(.84, .08, .57), dark, 0, .98, -.3, false));
-  g.add(mesh(new THREE.BoxGeometry(.74, .08, .55), dark, 0, .12, -.86));
-  for (const x of [-.36, .36]) g.add(mesh(new THREE.BoxGeometry(.04, .9, .04), dark, x, .6, -1.1, false));
-  g.add(mesh(new THREE.BoxGeometry(.76, .04, .04), dark, 0, 1.04, -1.1, false));
-  const tiller = mesh(new THREE.CylinderGeometry(.03, .03, .55, 8), dark, 0, 1.15, -.5, false); tiller.rotation.x = .5; g.add(tiller);
-  g.add(mesh(new THREE.BoxGeometry(.36, .06, .08), dark, 0, 1.4, -.62, false));
-  for (const x of [-.3, .3]) { const w = mesh(new THREE.CylinderGeometry(.12, .12, .1, 14), rubber(), x, .12, -.3); w.rotation.z = Math.PI / 2; g.add(w); }
-  const beacon = mesh(new THREE.SphereGeometry(.06, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7a00, emissiveIntensity: 1.5 }), .3, 1.06, -.1, false); g.add(beacon);
-  g.add(mesh(new THREE.CylinderGeometry(.05, .05, .06, 12), dark, -.3, 1.03, -.12, false)); // lidar / sensor
+  const blk = mat('fkBlack', { color: 0x1b1e23, roughness: .6 });
+  const wheels = [];
+  // drive unit: rounded housing, top cover, display, bumpers
+  g.add(mesh(new THREE.BoxGeometry(.8, .8, .5), body, 0, .5, -.28));
+  { const r = mesh(new THREE.CylinderGeometry(.4, .4, .8, 20, 1, false, Math.PI / 2, Math.PI), body, 0, .5, -.53); r.rotation.z = Math.PI / 2; r.rotation.y = Math.PI / 2; r.scale.set(1, 1, .45); g.add(r); }
+  g.add(mesh(new THREE.BoxGeometry(.82, .06, .62), dark, 0, .93, -.36, false));
+  g.add(mesh(new THREE.BoxGeometry(.84, .14, .06), blk, 0, .16, -.03, false));
+  g.add(mesh(new THREE.BoxGeometry(.2, .12, .02), mat('fkScreen', { color: 0x0b1220, emissive: 0x22c55e, emissiveIntensity: .5 }), .22, .99, -.6, false));
+  g.add(mesh(new THREE.CylinderGeometry(.035, .035, .03, 12), mat('estopR', { color: 0xdc2626, roughness: .4 }), -.25, .975, -.55, false));
+  // operator platform with side guards
+  g.add(mesh(new THREE.BoxGeometry(.74, .07, .55), dark, 0, .11, -.88));
+  g.add(mesh(new THREE.BoxGeometry(.7, .01, .5), mat('grip', { color: 0x111111, roughness: .95 }), 0, .15, -.88, false));
+  for (const x of [-.37, .37]) { g.add(mesh(new THREE.BoxGeometry(.04, .85, .04), dark, x, .58, -1.12, false)); g.add(mesh(new THREE.BoxGeometry(.04, .04, .52), dark, x, 1.0, -.88, false)); }
+  // tiller with handle
+  { const t = mesh(new THREE.CylinderGeometry(.03, .03, .55, 8), dark, 0, 1.13, -.5, false); t.rotation.x = .45; g.add(t); }
+  const handle = mesh(new THREE.BoxGeometry(.42, .06, .07), blk, 0, 1.36, -.62, false); g.add(handle);
+  const beacon = mesh(new THREE.CylinderGeometry(.05, .06, .1, 12), new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7a00, emissiveIntensity: 1.5 }), .3, 1.02, -.12, false); g.add(beacon);
+  g.add(mesh(new THREE.CylinderGeometry(.05, .05, .06, 12), dark, -.3, 1.0, -.12, false));
+  wheel(g, 0, .13, -.3, .13, .1, wheels);
+  wheel(g, .3, .07, -.6, .07, .06, wheels);
+  // forks with load wheels
   const lift = new THREE.Group(); lift.position.set(0, 0, .02); g.add(lift);
   const steel = mat('jackFork', { color: 0x6b7280, metalness: .5, roughness: .4 });
-  lift.add(mesh(new THREE.BoxGeometry(.7, .3, .06), steel, 0, .2, 0));
+  lift.add(mesh(new THREE.BoxGeometry(.7, .32, .06), steel, 0, .2, 0));
   for (const x of [-.28, .28]) { lift.add(mesh(new THREE.BoxGeometry(.16, .06, 1.15), steel, x, .04, .6)); const w = mesh(new THREE.CylinderGeometry(.04, .04, .12, 8), rubber(), x, .04, 1.1); w.rotation.z = Math.PI / 2; lift.add(w); }
   const load = new THREE.Group(); load.position.set(0, 0, .93); lift.add(load);
-  const op = makePerson({ shirt: 0x1f2937, vest: C.orange, helmet: 0xf8fafc, skin: SKINS[2], pants: 0x27303f });
-  op.position.set(0, .16, -.86); g.add(op);
+  const op = makePerson({ shirt: 0x1f2937, vest: C.orange, helmet: 0xf8fafc, skin: SKINS[2], pants: 0x27303f, gloves: true });
+  op.position.set(0, .15, -.9); g.add(op);
+  poseArms(op, -.62, -.55, .1); op.userData.parts.spine.rotation.x = .05;
   addSensors(g, .45, 1.2);
-  g.userData.parts = { lift, load, beacon, liftDown: 0, liftUp: .09, reach: .95, op };
+  g.userData.parts = { lift, load, beacon, liftDown: 0, liftUp: .09, reach: .95, op, wheels };
   return g;
 }
 
@@ -768,7 +874,7 @@ function makePPE() {
 
 // ================= Main =================
 const PREFIX = { pep: 'PEP', kor: 'COR', cos: 'COS', perf: 'PRF' };
-export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgents, onStats }) {
+export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgents, onStats, onEvent }) {
   const isMobile = matchMedia('(max-width: 760px)').matches;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.6 : 2));
@@ -791,8 +897,8 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   scene.add(sun, sun.target);
 
   const persp = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, .3, 1500);
-  const ortho = new THREE.OrthographicCamera(-50, 50, 30, -30, .1, 600); ortho.up.set(0, 0, -1);
-  const miniCam = new THREE.OrthographicCamera(-50, 50, 30, -30, .1, 600); miniCam.up.set(0, 0, -1); miniCam.layers.enable(1);
+  const ortho = new THREE.OrthographicCamera(-50, 50, 30, -30, .1, 600); ortho.up.set(-1, 0, 0); // north (shipping) at the top, like the plan
+  const miniCam = new THREE.OrthographicCamera(-50, 50, 30, -30, .1, 600); miniCam.up.set(-1, 0, 0); miniCam.layers.enable(1);
   let camera = persp, mode = '3d';
   let controls = new THREE.OrbitControls(persp, renderer.domElement);
   setupControls(controls);
@@ -812,7 +918,62 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     flows: [], belts: [], agents: [], anim: [], speed: 1, selected: null, highlights: [], pickables: [],
     glow: [], nightLights: [], robots: [], cranes: [], stations: [], movers: [], docks: [], locks: {}, shipQ: [], dayMode: 'night',
     shipped: 0, picked: 0, restocked: 0, received: 0, follow: null, labelAgent: null, showAll: false, L: 0,
+    stopped: {}, drillT: 0, events: [], dynPick: new Set(), simT: 0, filledCount: 0, inTransit: 0, recv: [], stubs: [], pflows: [], plocks: {},
   };
+
+  // ---------- SketchUp look: flat colors with dark outlines on every edge (depth based post-process) ----------
+  const post = (() => {
+    const w = container.clientWidth, h = container.clientHeight, pr = renderer.getPixelRatio();
+    const depthTex = new THREE.DepthTexture(Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr)));
+    depthTex.type = THREE.UnsignedIntType;
+    const rt = new THREE.WebGLRenderTarget(Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr)), { type: (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')) ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: isMobile ? 0 : 4, depthTexture: depthTex });
+    const m = new THREE.ShaderMaterial({
+      uniforms: { tColor: { value: rt.texture }, tDepth: { value: depthTex }, res: { value: new THREE.Vector2(w * pr, h * pr) }, near: { value: .3 }, far: { value: 1500 }, ortho: { value: 0 }, strength: { value: 1 }, px: { value: 1 }, lineCol: { value: new THREE.Color(0x0d1014) } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `
+        uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float near, far, ortho, strength, px; uniform vec3 lineCol;
+        varying vec2 vUv;
+        float lz(vec2 uv) { float d = texture2D(tDepth, uv).x; if (ortho > .5) return near + d * (far - near); float z = d * 2. - 1.; return 2. * near * far / (far + near - z * (far - near)); }
+        void main() {
+          vec4 col = texture2D(tColor, vUv);
+          vec2 e = 1. / res;
+          float c = lz(vUv), l = lz(vUv - vec2(e.x, 0.)), r = lz(vUv + vec2(e.x, 0.)), u = lz(vUv + vec2(0., e.y)), d = lz(vUv - vec2(0., e.y));
+          float edge = 0.;
+          if (ortho > .5) {
+            float jump = max(max(abs(l - c), abs(r - c)), max(abs(u - c), abs(d - c)));
+            float lap = abs(l + r + u + d - 4. * c) / px;
+            edge = max(smoothstep(.05, .14, jump), smoothstep(.35, 1.1, lap));
+          } else {
+            float jump = max(max(abs(l - c), abs(r - c)), max(abs(u - c), abs(d - c))) / c;
+            float ic = 1. / c, lap = abs(1. / l + 1. / r + 1. / u + 1. / d - 4. * ic) * c * res.y * .5;
+            edge = max(smoothstep(.012, .045, jump), smoothstep(.35, 1.0, lap));
+            edge *= 1. - smoothstep(110., 330., c);
+          }
+          if (c > far * .98 && l > far * .98 && r > far * .98) edge = 0.;
+          col.rgb = mix(col.rgb, lineCol, clamp(edge * strength, 0., 1.) * .82);
+          gl_FragColor = col;
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); quad.frustumCulled = false;
+    const ps = new THREE.Scene(); ps.add(quad);
+    const pc = new THREE.Camera();
+    return {
+      rt, m, on: true,
+      setSize(W, H) { const p = renderer.getPixelRatio(), a = Math.max(1, Math.round(W * p)), b = Math.max(1, Math.round(H * p)); rt.setSize(a, b); m.uniforms.res.value.set(a, b); },
+      render(cam) {
+        const u = m.uniforms; u.near.value = cam.near; u.far.value = cam.far; u.ortho.value = cam.isOrthographicCamera ? 1 : 0;
+        if (cam.isOrthographicCamera) u.px.value = (cam.top - cam.bottom) / cam.zoom / u.res.value.y;
+        renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null); renderer.render(ps, pc);
+      },
+    };
+  })();
+  // flatter, SketchUp-like materials: no shiny metal, soft roughness
+  function flatten(root) {
+    root.traverse(o => { const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) if (m.isMeshStandardMaterial && !m.userData.flat) { m.metalness = Math.min(m.metalness, .15); m.roughness = Math.max(m.roughness, .55); m.userData.flat = true; } });
+  }
 
   const rng = seed => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
@@ -899,29 +1060,50 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   // ---------- Build ----------
   let boxMesh = null;
   const nn = n => String(n).padStart(2, '0');
+  const fmt1 = v => v.toFixed(1).replace('.', ',');
+  const num = v => Number(v).toLocaleString('pt-BR');
+  // load height on the pallet follows how many cases are left
+  const loadSy = q => .32 + .68 * Math.min(1, q / 55);
+  function instMatrices(it) {
+    const [sx, , sz] = it.scale, sy = loadSy(it.qty);
+    it.m = composeM(it.pos.x, it.pos.y - .15 + .3 * sy, it.pos.z, sx, sy, sz).clone();
+    it.pm = composeM(it.pos.x, it.pos.y - .21, it.pos.z, 1, 1, 1).clone();
+  }
   function build(products) {
     clearGroup(staticG);
-    Object.assign(state, { products, inst: [], sectorInfo: {}, belts: [], anim: [], pickables: [], glow: [], nightLights: [], robots: [], cranes: [], stations: [], movers: [], docks: [], locks: {}, robotCount: {}, shipQ: [] });
+    frameAnim.length = 0;
+    Object.assign(state, { products, inst: [], sectorInfo: {}, belts: [], anim: [], pickables: [], glow: [], nightLights: [], robots: [], cranes: [], stations: [], movers: [], docks: [], recv: [], stubs: [], locks: {}, robotCount: {}, shipQ: [], pflows: [], machines: [], dynPick: new Set(), plocks: {} });
     state.slots.clear();
     state.bySector = Object.fromEntries(SECTORS.map(s => [s.id, products.filter(p => p.sector === s.id).sort((a, b) => (a.brand || '').localeCompare(b.brand || '', 'pt') || a.name.localeCompare(b.name, 'pt'))]));
 
     const bays = BAYS, L = bays * BAY_L; state.L = L;
 
-    // ---- rack rows, slots and pallets (each product appears in a few pallets) ----
-    let z = 0; const rows = []; let aisleNo = 0;
-    for (const s of SECTORS) {
-      const list = state.bySector[s.id];
+    // ---- aisles (z grows to the LEFT of the default view, so sectors go in reverse order) ----
+    let z = 0; const aisles = [];
+    for (const s of [...SECTORS].reverse()) {
+      const nA = AISLES_OF[s.id] || 2;
       const info = { sector: s, z0: z, aisles: [], rows: [], aisleNo: [] };
-      for (let k = 0; k < PAIRS; k++) {
-        const zA = z + RACK_D / 2, aZ = z + RACK_D + AISLE / 2, zB = z + RACK_D + AISLE + RACK_D / 2;
-        info.aisles.push(aZ); info.aisleNo.push(++aisleNo);
-        info.rows.push({ z: zA, f: 1, aisleZ: aZ, aisle: aisleNo }, { z: zB, f: -1, aisleZ: aZ, aisle: aisleNo });
-        z += 2 * RACK_D + AISLE + (k < PAIRS - 1 ? BACK_GAP : 0);
+      for (let k = 0; k < nA; k++) {
+        const aZ = z + RACK_D + AISLE / 2, A = { z: aZ, s, no: 0 };
+        aisles.push(A); info.aisles.push(aZ);
+        info.rows.push({ z: z + RACK_D / 2, f: 1, aisleZ: aZ, A }, { z: z + RACK_D + AISLE + RACK_D / 2, f: -1, aisleZ: aZ, A });
+        z += 2 * RACK_D + AISLE + (k < nA - 1 ? BACK_GAP : 0);
       }
       info.z1 = z; info.cz = (info.z0 + info.z1) / 2;
+      state.sectorInfo[s.id] = info;
+      z += SECTOR_GAP;
+    }
+    const zR = z - SECTOR_GAP;
+    aisles.sort((p, q) => q.z - p.z).forEach((a, i) => { a.no = i + 1; });
+    const rows = [];
+    for (const s of SECTORS) {
+      const info = state.sectorInfo[s.id], list = state.bySector[s.id];
+      info.aisleNo = info.aisles.map(az => aisles.find(a => a.z === az).no);
+      info.rows.sort((p, q) => q.z - p.z);
       const r = rng(1000 + s.id.charCodeAt(0) * 7 + list.length);
       const slots = [];
       info.rows.forEach((row, ri) => {
+        row.aisle = row.A.no;
         for (let b = 0; b < bays; b++) {
           const bay = [];
           for (let l = 0; l < LEVELS; l++) for (let j = 0; j < PER_LEVEL; j++) bay.push({ l, j });
@@ -931,76 +1113,99 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       });
       const CAP = slots.length, n = list.length;
       const nb = n ? Math.min(CAP, Math.max(n, Math.round(CAP * FILL))) : 0;
+      const total = n ? Math.min(CAP, nb + Math.round(CAP * .06)) : 0, emp = total - nb;
       const bayBrands = new Map(), rowCount = new Array(info.rows.length).fill(0);
-      for (let i = 0; i < nb; i++) {
-        const p = list[Math.floor(i * n / nb)];
-        const sl = slots[Math.min(CAP - 1, Math.floor((i + .5) * CAP / nb))];
+      for (let i = 0; i < total; i++) {
+        const p = list[Math.floor(i * n / total)];
+        const sl = slots[Math.min(CAP - 1, Math.floor((i + .5) * CAP / total))];
         const x = sl.b * BAY_L + BAY_L / 2 + (sl.j - 1) * .86;
         const pos = new THREE.Vector3(x, .17 + sl.l * LEVEL_H + .34, sl.row.z);
-        const it = { product: p, pos, level: sl.l, sector: s.id, aisleZ: sl.row.aisleZ, f: sl.row.f, x, idx: state.inst.length, code: '', out: false };
-        state.inst.push(it); rowCount[sl.ri]++;
-        const cur = state.slots.get(p.id); if (!cur || it.level < cur.level) state.slots.set(p.id, it);
+        const isEmpty = emp > 0 && Math.floor((i + 1) * emp / total) > Math.floor(i * emp / total);
+        const low = r() < .07;
+        const it = { product: p, pos, level: sl.l, sector: s.id, aisleZ: sl.row.aisleZ, f: sl.row.f, x, idx: state.inst.length, code: '', out: false, filled: !isEmpty, qty: low ? 2 + Math.floor(r() * 5) : 24 + Math.floor(r() * 36) };
+        state.inst.push(it); if (it.filled) rowCount[sl.ri]++;
+        if (it.filled) { const cur = state.slots.get(p.id); if (!cur || it.level < cur.level) state.slots.set(p.id, it); }
         const key = sl.ri + '|' + sl.b;
         if (!bayBrands.has(key)) bayBrands.set(key, new Set());
         bayBrands.get(key).add(p.brand);
         it.code = `${PREFIX[s.id]}-${sl.ri + 1}-${nn(sl.b + 1)}-${sl.l + 1}`;
       }
-      info.boxes = nb;
+      info.boxes = rowCount.reduce((a, b) => a + b, 0);
       info.rows.forEach((row, ri) => rows.push({ ...row, ri, sector: s, bays, boxes: rowCount[ri], brands: b => [...(bayBrands.get(ri + '|' + b) || [])], code: b => `${PREFIX[s.id]}-${ri + 1}-${nn(b + 1)}` }));
-      state.sectorInfo[s.id] = info;
-      z += SECTOR_GAP;
     }
-    const zR = z - SECTOR_GAP;
-    const XW0 = -22, XW1 = L + 15, ZT = -8, ZW = zR + 21, WH = RACK_H + 2.6;
-    const aisleList = SECTORS.flatMap(s => state.sectorInfo[s.id].aisles.map((a, k) => ({ z: a, s, no: state.sectorInfo[s.id].aisleNo[k] })));
-    aisleList.forEach((a, k) => { a.k = k; a.rowA = a.z - 1.85; a.rowB = a.z + 1.85; a.stZ = k < 4 ? a.rowA : a.rowB; });
-    const zMid = (aisleList[3].z + aisleList[4].z) / 2;
-    const DOCKZ = [zMid - 2.2, zMid + 2.2];
-    const XC = -8.5, XEND = XW0 + 3.9;
-    const LANE1 = zR + 6.1, LANE2 = zR + 15.2;
-    Object.assign(state, { ZT, ZW, XW0, XW1, zR, WH, XC, XEND, DOCKZ, LANE1, LANE2, aisleList, XL: -4.4 });
-    state.bounds = { x0: XW0 - 10, x1: XW1 + 3, z0: ZT - 3, z1: ZW + 3 };
+    state.filledCount = state.inst.filter(i => i.filled).length; state.inTransit = 0;
+    state.stockTarget = state.filledCount + 6;
+
+    // ---- building, same plan as the reference: shipping on top, receiving on the left, production at the bottom ----
+    const XW0 = -31, XW1 = L + 32.2, ZT = -20.5, ZW = zR + 33.1, WH = RACK_H + 2.6;
+    const aisleList = aisles.slice().sort((p, q) => p.z - q.z);
+    const half = Math.ceil(aisleList.length / 2);
+    aisleList.forEach((a, k) => { a.k = k; a.rowA = a.z - 1.85; a.rowB = a.z + 1.85; a.grp = k < half ? 'R' : 'L'; a.stZ = a.grp === 'R' ? a.rowA : a.rowB; });
+    const XC = -15.5, XEND = XW0 + 3.9;
+    const DR = Math.max(...aisleList.filter(a => a.grp === 'R').map(a => a.stZ)) + .5;
+    const DL = Math.min(...aisleList.filter(a => a.grp === 'L').map(a => a.stZ)) - .5;
+    const dsp = Math.max(3.9, (DL - DR) / 2);
+    const SHIPZ = [DR - dsp, DR, DR + dsp, DL, DL + dsp];
+    const RECVX = [-14, -9.8, -5.6, -1.4];
+    const ZML = zR + 14.6, XBL = L + 13.2, ZRL = -4.5, XSTK = -11.4, RX = L + 4.8, ZIN = 37, ZOUT = 33.4;
+    const GATEZ = 36.5;
+    const DOCKZ = [DR, DL];
+    Object.assign(state, { ZT, ZW, XW0, XW1, zR, WH, XC, XEND, DOCKZ, SHIPZ, RECVX, ZML, XBL, ZRL, XSTK, RX, ZIN, ZOUT, GATEZ, aisleList, XL: -4.4, PBX: L + 1.1, PBO: RX - 1.35 });
+    state.bounds = { x0: XW0 - 20, x1: XW1 + 6, z0: ZT - 8, z1: ZW + 26 };
     Object.assign(state.bounds, { cx: (state.bounds.x0 + state.bounds.x1) / 2, cz: (state.bounds.z0 + state.bounds.z1) / 2, w: state.bounds.x1 - state.bounds.x0, d: state.bounds.z1 - state.bounds.z0 });
-    state.clamp = { x0: XW0 - 30, x1: XW1 + 30, z0: ZT - 30, z1: ZW + 30 };
-    state.content = { x0: XW0 - 9.5, x1: XW1 + 1, z0: ZT, z1: ZW };
+    state.clamp = { x0: XW0 - 40, x1: XW1 + 40, z0: ZT - 40, z1: ZW + 45 };
+    state.content = { x0: XW0 - 4, x1: XW1 + 2, z0: ZT - 2, z1: ZW + 3 };
     const W = XW1 - XW0, D = ZW - ZT;
 
-    // ---- only the warehouse: concrete pad around it (no grass, roads or parking) ----
-    const padM = state.padM = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: .95 });
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(W + 24, D + 10), padM);
-    pad.rotation.x = -Math.PI / 2; pad.position.set((XW0 + XW1) / 2 - 6, -.03, (ZT + ZW) / 2); pad.receiveShadow = true;
-    staticG.add(tag(pad, { title: 'Pátio das docas', type: 'Área externa', desc: 'Piso de concreto em volta do galpão, onde os caminhões encostam para carregar.' }));
+    // ---- outside: dark concrete with the plan's grid bubbles, titles and title block ----
+    const padM = state.padM = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: .95 });
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(W + 70, D + 70), padM);
+    pad.rotation.x = -Math.PI / 2; pad.position.set((XW0 + XW1) / 2 - 8, -.03, (ZT + ZW) / 2 + 8); pad.receiveShadow = true;
+    staticG.add(tag(pad, { title: 'Pátio externo', type: 'Área externa', desc: 'Pátio de concreto onde os caminhões encostam nas docas.' }));
 
-    // ---- warehouse floor ----
+    // ---- warehouse floor (fine grid like the reference) ----
     const grid = canvasTex(512, 512, (g, w, h) => {
       g.fillStyle = '#5a6270'; g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 1;
+      g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
       for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(i * w / 8 + .5, 0); g.lineTo(i * w / 8 + .5, h); g.stroke(); g.beginPath(); g.moveTo(0, i * h / 8 + .5); g.lineTo(w, i * h / 8 + .5); g.stroke(); }
-      g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2);
+      g.strokeStyle = 'rgba(255,255,255,.13)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2);
     }, { repeat: [W / 8, D / 8] });
-    const floorM = state.floorM = new THREE.MeshStandardMaterial({ map: grid, color: 0x4b5058, roughness: .8, metalness: .05 });
+    const floorM = state.floorM = new THREE.MeshStandardMaterial({ map: grid, color: 0x4b5058, roughness: .85, metalness: 0 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorM);
     floor.rotation.x = -Math.PI / 2; floor.position.set((XW0 + XW1) / 2, 0, (ZT + ZW) / 2); floor.receiveShadow = true;
-    tag(floor, { title: 'Piso do galpão', type: 'Estrutura', desc: `Piso industrial de ${Math.round(W)} × ${Math.round(D)} m com faixas de segurança.` }).userData.seeThrough = true; staticG.add(floor);
+    tag(floor, { title: 'Piso do galpão', type: 'Estrutura', desc: `Piso industrial de ${Math.round(W)} × ${Math.round(D)} m, com a mesma planta da referência.`, metrics: () => [['Área', `${num(Math.round(W * D))} m²`], ['Corredores', aisleList.length], ['Pé-direito', fmt1(WH) + ' m']] }).userData.seeThrough = true; staticG.add(floor);
 
-    // painted lines: one yellow for vehicle areas, white for walkways
+    // painted lines: yellow for vehicle areas, white for walkways and routes
     const lineMat = new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: .85 });
     const wLine = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: .55 });
     const walkM = new THREE.MeshBasicMaterial({ color: 0x2f6f4f, transparent: true, opacity: .55, depthWrite: false });
     const paint = (x0, z0, x1, z1, m = lineMat, t = .1, y = .012) => {
-      const len = Math.hypot(x1 - x0, z1 - z0); const p = new THREE.Mesh(new THREE.PlaneGeometry(len, t), m);
+      const len = Math.hypot(x1 - x0, z1 - z0); if (len < .01) return null; const p = new THREE.Mesh(new THREE.PlaneGeometry(len, t), m);
       p.rotation.x = -Math.PI / 2; p.rotation.z = -Math.atan2(z1 - z0, x1 - x0); p.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); staticG.add(p); return p;
     };
     const rect = (x0, z0, x1, z1, m, t) => { paint(x0, z0, x1, z0, m, t); paint(x1, z0, x1, z1, m, t); paint(x1, z1, x0, z1, m, t); paint(x0, z1, x0, z0, m, t); };
-    state.paint = paint; state.rect = rect; state.lineMat = lineMat; state.wLine = wLine;
-    rect(XW0 + .5, ZT + .5, XW1 - .5, ZW - .5, lineMat, .14);
-    // green pedestrian walkway along the racks and along the top wall
+    // rounded outline, solid or dashed (forklift routes and staging bays)
+    const rrPts = (x0, z0, x1, z1, r) => {
+      const pts = [], arc = (cx, cz, a0) => { for (let i = 0; i <= 6; i++) { const a = a0 + i * Math.PI / 12; pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } };
+      arc(x1 - r, z1 - r, 0); arc(x0 + r, z1 - r, Math.PI / 2); arc(x0 + r, z0 + r, Math.PI); arc(x1 - r, z0 + r, Math.PI * 1.5); pts.push(pts[0]); return pts;
+    };
+    const polyLine = (pts, m, t, dash) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az); if (len < .01) continue;
+        if (!dash) { paint(ax, az, bx, bz, m, t); continue; }
+        for (let u = 0; u < len; u += dash * 2) { const e = Math.min(len, u + dash); paint(ax + (bx - ax) * u / len, az + (bz - az) * u / len, ax + (bx - ax) * e / len, az + (bz - az) * e / len, m, t); }
+      }
+    };
+    Object.assign(state, { paint, rect, lineMat, wLine, polyLine, rrPts });
+    // yellow dashed safety line along the whole perimeter (as in the plan)
+    polyLine([[XW0 + .7, ZT + .7], [XW1 - .7, ZT + .7], [XW1 - .7, ZW - .7], [XW0 + .7, ZW - .7], [XW0 + .7, ZT + .7]], lineMat, .14, .9);
+    polyLine([[XW0 + 1.1, ZT + 1.1], [XW1 - 1.1, ZT + 1.1], [XW1 - 1.1, ZW - 1.1], [XW0 + 1.1, ZW - 1.1], [XW0 + 1.1, ZT + 1.1]], lineMat, .06);
     const walk = (x0, z0, x1, z1) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), walkM); p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, .011, (z0 + z1) / 2); staticG.add(tag(p, { title: 'Passarela de pedestres', type: 'Segurança', desc: 'Faixa verde só para pessoas a pé. Veículos não entram.' })); };
-    walk(-2.6, zR + 1.2, L + 2.2, zR + 2.0); walk(-2.6, ZT + 1.1, XW1 - 13, ZT + 1.9);
+    walk(-2.6, zR + 1.2, L + 2.2, zR + 2.0); walk(-4.85, -.6, -3.95, zR + .6);
     paint(-2.6, zR + 1.2, L + 2.2, zR + 1.2, wLine, .08); paint(-2.6, zR + 2.0, L + 2.2, zR + 2.0, wLine, .08);
 
-    // ---- walls: semi-transparent so they never block the view ----
-    const wallM = state.wallM = new THREE.MeshStandardMaterial({ color: 0x8fa3bf, roughness: .35, metalness: .1, transparent: true, opacity: .18, depthWrite: false, side: THREE.DoubleSide });
+    // ---- walls: semi-transparent; openings for 5 shipping docks (top), 4 receiving docks (left) and the production gate (bottom) ----
+    const wallM = state.wallM = new THREE.MeshStandardMaterial({ color: 0x8fa3bf, roughness: .35, metalness: .1, transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide });
     const capM = mat('wallcap', { color: 0x64748b, roughness: .6, metalness: .3 });
     const wallInfo = { title: 'Paredes do galpão', type: 'Estrutura', desc: 'Painéis translúcidos com pilares metálicos. Ficam semitransparentes para você ver tudo lá dentro.' };
     const wall = (x0, z0, x1, z1, h, y0 = 0) => {
@@ -1011,19 +1216,29 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       bBox(capM, cx, y0 + h, cz, len, .1, .22, ry, wallInfo);
       if (y0 === 0) bBox(capM, cx, .2, cz, len, .4, .24, ry, wallInfo);
     };
-    wall(XW0, ZT, XW1, ZT, WH); wall(XW1, ZT, XW1, ZW, WH); wall(XW0, ZW, XW1, ZW, WH);
-    let zc = ZT;
-    for (const dz of DOCKZ) { wall(XW0, zc, XW0, dz - 1.6, WH); wall(XW0, dz - 1.6, XW0, dz + 1.6, WH - 4.4, 4.4); zc = dz + 1.6; }
-    wall(XW0, zc, XW0, ZW, WH);
+    const wallWithHoles = (axis, fixed, a0, a1, holes, hw, hh) => {
+      let c = a0;
+      for (const h of [...holes].sort((p, q) => p - q)) {
+        if (axis === 'z') { wall(fixed, c, fixed, h - hw, WH); wall(fixed, h - hw, fixed, h + hw, WH - hh, hh); }
+        else { wall(c, fixed, h - hw, fixed, WH); wall(h - hw, fixed, h + hw, fixed, WH - hh, hh); }
+        c = h + hw;
+      }
+      if (axis === 'z') wall(fixed, c, fixed, a1, WH); else wall(c, fixed, a1, fixed, WH);
+    };
+    wallWithHoles('z', XW0, ZT, ZW, SHIPZ, 1.6, 4.4);
+    wallWithHoles('x', ZW, XW0, XW1, RECVX, 1.6, 4.4);
+    wallWithHoles('z', XW1, ZT, ZW, [GATEZ], 3.2, 5.2);
+    wall(XW0, ZT, XW1, ZT, WH);
     const pilM = mat('pillar', { color: 0x475569, roughness: .5, metalness: .45 });
-    const strInfo = { title: 'Estrutura metálica', type: 'Estrutura', desc: `Pilares de aço do galpão. Pé-direito de ${WH.toFixed(1).replace('.', ',')} m para as prateleiras de ${LEVELS} níveis.` };
-    for (let x = XW0; x <= XW1 + .01; x += W / Math.round(W / 8)) { bBox(pilM, x, WH / 2, ZT, .4, WH, .4, 0, strInfo); bBox(pilM, x, WH / 2, ZW, .4, WH, .4, 0, strInfo); }
-    for (let zz = ZT; zz <= ZW + .01; zz += D / Math.round(D / 8)) { bBox(pilM, XW1, WH / 2, zz, .4, WH, .4, 0, strInfo); if (!DOCKZ.some(dz => Math.abs(zz - dz) < 2)) bBox(pilM, XW0, WH / 2, zz, .4, WH, .4, 0, strInfo); }
+    const strInfo = { title: 'Estrutura metálica', type: 'Estrutura', desc: `Pilares de aço do galpão. Pé-direito de ${fmt1(WH)} m para as prateleiras de ${LEVELS} níveis.` };
+    const near = (v, list, d) => list.some(q => Math.abs(v - q) < d);
+    for (let x = XW0; x <= XW1 + .01; x += W / Math.round(W / 8)) { bBox(pilM, x, WH / 2, ZT, .4, WH, .4, 0, strInfo); if (!near(x, RECVX, 2)) bBox(pilM, x, WH / 2, ZW, .4, WH, .4, 0, strInfo); }
+    for (let zz = ZT; zz <= ZW + .01; zz += D / Math.round(D / 8)) { if (!near(zz, [GATEZ], 3.6)) bBox(pilM, XW1, WH / 2, zz, .4, WH, .4, 0, strInfo); if (!near(zz, SHIPZ, 2)) bBox(pilM, XW0, WH / 2, zz, .4, WH, .4, 0, strInfo); }
     for (const zz of [ZT, ZW]) bBox(pilM, (XW0 + XW1) / 2, WH - .2, zz, W, .4, .3, 0, strInfo);
     for (const x of [XW0, XW1]) bBox(pilM, x, WH - .2, (ZT + ZW) / 2, .3, .4, D, 0, strInfo);
 
-    // ---- name sign on top of the back wall ----
-    section({ title: 'Placa Buy Club', type: 'Identificação', desc: 'Letreiro iluminado do Centro de Distribuição Buy Club.', view: () => flyTo(new THREE.Vector3(L / 2, WH + 2, ZT), new THREE.Vector3(L / 2 - 6, WH + 6, ZT + 30)) }, () => {
+    // ---- lit name sign on top of the shipping wall (faces the default view) ----
+    section({ title: 'Placa Buy Club', type: 'Identificação', desc: 'Letreiro iluminado do Centro de Distribuição Buy Club.', view: () => flyTo(new THREE.Vector3(XW0, WH + 2, (DR + DL) / 2), new THREE.Vector3(XW0 + 34, WH + 9, (DR + DL) / 2 + 6)) }, () => {
       const tex = canvasTex(2048, 320, (g, w, h) => {
         const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#020617'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
         g.fillStyle = '#2563eb'; g.fillRect(0, 0, 26, h); g.fillRect(w - 26, 0, 26, h);
@@ -1036,30 +1251,34 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
         g.fillStyle = '#cbd5e1'; fit('Peptídeos  ·  Coreanos  ·  Cosméticos  ·  Perfumes', 600, 46); g.fillText('Peptídeos  ·  Coreanos  ·  Cosméticos  ·  Perfumes', 184 + tw2, h / 2 + 62);
       });
       const sm = glow(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, roughness: .4 }), .25, 1.05);
-      const sw = 34, sh = sw * 320 / 2048;
-      const sign = mesh(new THREE.BoxGeometry(sw, sh, .25), [darkMetal(), darkMetal(), darkMetal(), darkMetal(), sm, darkMetal()], L / 2, WH + 1.2 + sh / 2, ZT, false); staticG.add(sign);
+      const sw = 34, sh = sw * 320 / 2048, cz = (DR + DL) / 2;
+      const sign = mesh(new THREE.BoxGeometry(sw, sh, .25), [darkMetal(), darkMetal(), darkMetal(), darkMetal(), sm, darkMetal()], XW0, WH + 1.2 + sh / 2, cz, false); sign.rotation.y = Math.PI / 2; staticG.add(sign);
       const edge = glow(mat('signedge', { color: 0x60a5fa, emissive: 0x3b82f6 }), .4, 2.2);
-      staticG.add(mesh(new THREE.BoxGeometry(sw + .3, .1, .3), edge, L / 2, WH + 1.15, ZT, false));
-      staticG.add(mesh(new THREE.BoxGeometry(sw + .3, .1, .3), edge, L / 2, WH + 1.25 + sh, ZT, false));
-      for (const dx of [-sw * .35, 0, sw * .35]) staticG.add(mesh(new THREE.BoxGeometry(.2, 1.3, .2), darkMetal(), L / 2 + dx, WH + .6, ZT, false));
+      for (const y of [WH + 1.15, WH + 1.25 + sh]) staticG.add(mesh(new THREE.BoxGeometry(.3, .1, sw + .3), edge, XW0, y, cz, false));
+      for (const dz of [-sw * .35, 0, sw * .35]) staticG.add(mesh(new THREE.BoxGeometry(.2, 1.3, .2), darkMetal(), XW0, WH + .6, cz + dz, false));
     });
 
-    // ---- floor labels ----
-    const label = (text, x, zz, w, h, color = '#e2e8f0', rotZ = 0, size = 190) => {
+    // ---- floor labels (read from the default view: text runs to the right of the screen) ----
+    const label = (text, x, zz, w, h, color = '#e2e8f0', rotZ = Math.PI / 2, size = 190) => {
       const t = textPlane(text, { w, h, color, size, spacing: 22, alpha: 1, outline: true }); t.position.set(x, .03, zz); t.rotation.z = rotZ; staticG.add(t); return t;
     };
     state.label = label;
-    label('EXPEDIÇÃO', -13.6, zMid, 7.4, 1.5, '#ffffff');
-    label('SEPARAÇÃO', -11.2, 8.5, 9, 1.6, '#ffffff', Math.PI / 2);
-    label('SEPARAÇÃO', -11.2, zR - 8.5, 9, 1.6, '#ffffff', Math.PI / 2);
+    label('EXPEDIÇÃO', -22.2, (DR + DL) / 2, 6.6, 1.5, '#ffffff');
+    label('SEPARAÇÃO', -18.2, (aisleList[0].stZ + DR) / 2, 10, 1.5, '#ffffff');
+    label('SEPARAÇÃO', -18.2, (DL + aisleList[aisleList.length - 1].stZ) / 2, 10, 1.5, '#ffffff');
+    label('ENTRADA', -19.6, ZW - 6, 7, 1.6, '#ffffff', Math.PI / 2);
+    label('ARMAZÉM', 31, zR + 7.4, 18, 2.6, '#ffffff', 0);
+    label('PRODUÇÃO', XBL + 9.5, GATEZ + 9.5, 15, 2.6, '#ffffff');
 
     // ---- aisles: number, portal signs, brand names on the floor ----
     const brandRange = (s, aZ) => [...new Set(state.inst.filter(i => i.sector === s.id && Math.abs(i.aisleZ - aZ) < .1).map(i => i.product.brand))];
     for (const a of aisleList) {
       const s = a.s, aZ = a.z, brands = brandRange(s, aZ);
-      const aisleInfo = { title: `Corredor ${nn(a.no)} · ${s.name}`, type: 'Corredor automático', desc: (brands.length ? `Marcas: ${brands.slice(0, 8).join(', ')}${brands.length > 8 ? ` e mais ${brands.length - 8}` : ''}. ` : '') + 'Só o transelevador anda aqui dentro: pessoas ficam do lado de fora da cerca.', status: () => `${state.inst.filter(i => Math.abs(i.aisleZ - aZ) < .1 && !i.out).length} paletes nas prateleiras`, view: pt => aisleView(aZ, pt ? pt.x - 3 : 1) };
+      const inAisle = () => state.inst.filter(i => Math.abs(i.aisleZ - aZ) < .1);
+      const aisleInfo = { title: `Corredor ${nn(a.no)} · ${s.name}`, type: 'Corredor automático', desc: (brands.length ? `Marcas: ${brands.slice(0, 8).join(', ')}${brands.length > 8 ? ` e mais ${brands.length - 8}` : ''}. ` : '') + 'Só o transelevador anda aqui dentro: pessoas ficam do lado de fora da cerca.', status: () => `${inAisle().filter(i => i.filled && !i.out).length} paletes nas prateleiras`, metrics: () => { const l = inAisle(), f = l.filter(i => i.filled); return [['Paletes', f.length], ['Livres', l.length - f.length], ['Caixas', num(f.reduce((t, i) => t + i.qty, 0))]]; }, view: pt => aisleView(aZ, pt ? pt.x - 3 : 1), actions: [{ id: 'aisle-cam', label: 'Entrar no corredor', run: () => aisleView(aZ, 1) }, { id: 'crane-follow', label: 'Seguir o transelevador', run: () => { const c = state.cranes.find(q => q.a === a); if (c) selectObject(c.mesh, c.mesh.userData.info); } }] };
       a.info = aisleInfo;
       label(nn(a.no), 1.0, aZ, 1.6, 1.1, '#ffffff', Math.PI / 2, 300);
+      label(nn(a.no), L - 1.0, aZ, 1.6, 1.1, '#ffffff', Math.PI / 2, 300);
       const pTex = canvasTex(640, 240, (g, w, h) => {
         g.fillStyle = '#0b1220'; roundRect(g, 0, 0, w, h, 22); g.fill();
         g.fillStyle = '#2563eb'; roundRect(g, 0, 0, w, 96, 22); g.fill(); g.fillRect(0, 60, w, 36);
@@ -1077,12 +1296,12 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     }
 
     // ---- racks (instanced, clickable per row) ----
-    const rowInfo = rows.map(r => ({ title: `Porta-palete ${PREFIX[r.sector.id]}-${r.ri + 1}`, type: `Prateleira · ${r.sector.name}`, desc: `${r.bays} vãos × ${LEVELS} níveis (${RACK_H.toFixed(1).replace('.', ',')} m de altura), ${r.bays * SLOTS_PER_BAY} posições. Atendido pelo transelevador ${nn(r.aisle)}.`, status: () => `${r.boxes} paletes guardados · ocupação ${Math.round(r.boxes / (r.bays * SLOTS_PER_BAY) * 100)}%`, view: pt => aisleView(r.aisleZ, pt ? pt.x - 3 : 1) }));
-    const rackM = mat('rackup', { color: C.steel2, roughness: .4, metalness: .45 });
-    const beamMt = mat('rackbeam', { color: C.blue, roughness: .4, metalness: .35 });
+    const rowInfo = rows.map(r => ({ title: `Porta-palete ${PREFIX[r.sector.id]}-${r.ri + 1}`, type: `Prateleira · ${r.sector.name}`, desc: `${r.bays} vãos × ${LEVELS} níveis (${fmt1(RACK_H)} m de altura), ${r.bays * SLOTS_PER_BAY} posições. Atendido pelo transelevador ${nn(r.aisle)}.`, status: () => `${r.boxes} paletes guardados · ocupação ${Math.round(r.boxes / (r.bays * SLOTS_PER_BAY) * 100)}%`, metrics: () => [['Posições', r.bays * SLOTS_PER_BAY], ['Ocupação', Math.round(r.boxes / (r.bays * SLOTS_PER_BAY) * 100) + '%'], ['Altura', fmt1(RACK_H) + ' m']], view: pt => aisleView(r.aisleZ, pt ? pt.x - 3 : 1), actions: [{ id: 'aisle-cam', label: 'Entrar no corredor', run: () => aisleView(r.aisleZ, 1) }] }));
+    const rackM = mat('rackup', { color: C.steel2, roughness: .5, metalness: .2 });
+    const beamMt = mat('rackbeam', { color: C.blue, roughness: .5, metalness: .15 });
     const deckTex = canvasTex(256, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(200,206,214,1)'; g.lineWidth = 2; for (let x = 1; x < w; x += 12.8) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 1; y < h; y += 10.6) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4); });
-    const deckMt = new THREE.MeshStandardMaterial({ map: deckTex, color: 0xd5dae1, roughness: .5, metalness: .5, transparent: true, alphaTest: .3, side: THREE.DoubleSide });
-    const braceMt = mat('rackbrace', { color: C.steel, roughness: .45, metalness: .4 });
+    const deckMt = new THREE.MeshStandardMaterial({ map: deckTex, color: 0xd5dae1, roughness: .6, metalness: .2, transparent: true, alphaTest: .3, side: THREE.DoubleSide });
+    const braceMt = mat('rackbrace', { color: C.steel, roughness: .5, metalness: .2 });
     const braceLen = Math.hypot(RACK_D, LEVEL_H);
     const netTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(226,232,240,.9)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2); }, { repeat: [L / .25, RACK_H / .25] });
     const netM = new THREE.MeshStandardMaterial({ map: netTex, transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide, alphaTest: .05 });
@@ -1099,7 +1318,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       const fz = r.z + r.f * (RACK_D / 2);
       for (let b = 0; b <= bays; b++) bBox(yellow(), b * BAY_L, .22, fz + r.f * .02, .16, .44, .16, 0, { title: 'Protetor de coluna', type: 'Segurança', desc: 'Protege as colunas da prateleira contra batidas.' });
       const barInfo = { title: 'Barreira de fim de corredor', type: 'Segurança', desc: 'Guarda-corpo amarelo na ponta da prateleira, evita batidas e quedas de caixas.' };
-      const ends = stationRows.has(r.z.toFixed(2)) ? [L + .42] : [-.42, L + .42];
+      const ends = stationRows.has(r.z.toFixed(2)) ? [] : [-.42, L + .42];
       for (const x of ends) {
         for (const y of [.3, .7]) bBox(yellow(), x, y, r.z, .1, .12, RACK_D + .3, 0, barInfo);
         for (const dz of [-RACK_D / 2 - .1, RACK_D / 2 + .1]) bCyl(yellow(), x, .45, r.z + dz, .05, .9, barInfo);
@@ -1110,7 +1329,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     // brand names painted on the aisle floor, next to their shelf (white, discreet)
     for (const a of aisleList) {
       const rA = rows.find(r => Math.abs(r.aisleZ - a.z) < .01 && r.f > 0), rB = rows.find(r => Math.abs(r.aisleZ - a.z) < .01 && r.f < 0);
-      const PX = 70, cw = Math.round(L * PX), ch = Math.round((AISLE - .5) * PX);
+      const PX = 60, cw = Math.round(L * PX), ch = Math.round((AISLE - .5) * PX);
       const tex = canvasTex(cw, ch, (g, w, h) => {
         g.clearRect(0, 0, w, h);
         [[rA, h * .24], [rB, h * .76]].forEach(([r, y]) => {
@@ -1119,7 +1338,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
             const br = r.brands(b)[0]; let e = b; while (e + 1 < bays && r.brands(e + 1)[0] === br) e++;
             if (br) {
               const x0 = b * BAY_L * PX, x1 = (e + 1) * BAY_L * PX, t = br.toUpperCase();
-              let fs = 36; g.font = `800 ${fs}px Arial`; while (g.measureText(t).width > x1 - x0 - 30 && fs > 16) { fs -= 2; g.font = `800 ${fs}px Arial`; }
+              let fs = 32; g.font = `800 ${fs}px Arial`; while (g.measureText(t).width > x1 - x0 - 30 && fs > 14) { fs -= 2; g.font = `800 ${fs}px Arial`; }
               g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(t, (x0 + x1) / 2, y); g.fillStyle = '#f1f5f9'; g.fillText(t, (x0 + x1) / 2, y);
               g.fillStyle = 'rgba(241,245,249,.5)'; g.fillRect(x0 + 6, y + fs * .62, x1 - x0 - 12, 3);
             }
@@ -1131,8 +1350,8 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(L, AISLE - .5), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
       strip.rotation.x = -Math.PI / 2; strip.position.set(L / 2, .02, a.z); strip.renderOrder = 1; staticG.add(tag(strip, a.info));
     }
-    // pedestrian guard rail between racks and the vehicle lanes
-    const railInfo = { title: 'Guarda-corpo de pedestres', type: 'Segurança', desc: 'Separa a passarela de pedestres da rua das empilhadeiras.' };
+    // pedestrian guard rail between racks and the vehicle area on the left
+    const railInfo = { title: 'Guarda-corpo de pedestres', type: 'Segurança', desc: 'Separa a passarela de pedestres da área das empilhadeiras.' };
     const railZ = zR + 2.1;
     for (let x = -2.6; x <= L + 2.21; x += 2.7) bCyl(yellow(), x, .55, railZ, .045, 1.1, railInfo);
     for (const y of [.55, 1.05]) bBox(yellow(), (L - .4) / 2, y, railZ, L + 4.8, .07, .07, 0, railInfo);
@@ -1140,7 +1359,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     // bay labels low on the beam (one atlas texture for all of them)
     const labels = [];
     rows.forEach((r, ri) => { for (let b = 0; b < bays; b++) labels.push({ r, ri, b }); });
-    const LC = 10, LW = 384, LH = 64, LR = Math.ceil(labels.length / LC);
+    const LC = 12, LW = 384, LH = 64, LR = Math.ceil(labels.length / LC);
     const lTex = canvasTex(LC * LW, LR * LH, (g) => {
       labels.forEach((q, i) => {
         const x0 = (i % LC) * LW, y0 = Math.floor(i / LC) * LH, br = q.r.brands(q.b);
@@ -1166,7 +1385,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     lMesh.userData.instInfo = i => { const q = labels[i]; const br = q.r.brands(q.b); return { title: `Etiqueta ${q.r.code(q.b)}`, type: 'Endereço do palete', desc: br.length ? `Marcas neste vão: ${br.join(', ')}.` : 'Vão livre para novos produtos.', view: () => aisleView(q.r.aisleZ, q.b * BAY_L - 3) }; };
     staticG.add(lMesh); state.pickables.push(lMesh);
 
-    // pallets in the racks: one instanced mesh for the loads, one for the wooden pallets
+    // pallets in the racks: one instanced mesh for the loads, one for the wooden pallets (empty slots are hidden)
     const boxGeo = state.boxGeo = new THREE.BoxGeometry(.72, .6, .78);
     const N = Math.max(1, state.inst.length), rb = rng(77);
     const loadTex = state.loadTex || (state.loadTex = canvasTex(256, 256, (g, w, h) => {
@@ -1187,146 +1406,190 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     const tones = [0xc79a62, 0xbf8f55, 0xd1a670, 0xb8864f, 0xc99a63, 0xe8e4dc, 0xf1efe9];
     state.baseColors = [];
     state.inst.forEach((it, i) => {
-      const sx = .9 + rb() * .12, sy = .72 + rb() * .28, sz = .9 + rb() * .1; it.scale = [sx, sy, sz];
-      it.m = composeM(it.pos.x, it.pos.y - .15 + .3 * sy, it.pos.z, sx, sy, sz).clone(); boxMesh.setMatrixAt(i, it.m);
-      it.pm = composeM(it.pos.x, it.pos.y - .21, it.pos.z, 1, 1, 1).clone(); palMesh.setMatrixAt(i, it.pm);
+      it.scale = [.9 + rb() * .12, 1, .9 + rb() * .1];
+      instMatrices(it);
+      boxMesh.setMatrixAt(i, it.filled ? it.m : ZM); palMesh.setMatrixAt(i, it.filled ? it.pm : ZM);
       const c = new THREE.Color(tones[Math.floor(rb() * tones.length)]); state.baseColors.push(c); boxMesh.setColorAt(i, c);
     });
     if (!state.inst.length) { boxMesh.count = 0; palMesh.count = 0; }
     palMesh.receiveShadow = true; staticG.add(palMesh); state.palMesh = palMesh;
     boxMesh.castShadow = true; boxMesh.receiveShadow = true; staticG.add(boxMesh); state.boxMesh = boxMesh;
+    boxMesh.computeBoundingSphere(); palMesh.computeBoundingSphere();
     if (state.levelMax != null && state.levelMax < LEVELS) applyLevels();
 
-    // ---- automated storage: rails, stacker cranes, goods-to-person stations ----
-    const railM = mat('craneRail', { color: 0x3a4048, roughness: .5, metalness: .6 });
+    // ---- stacker cranes on rails; goods-to-person stations at the front, P&D stubs at the back ----
+    const railM = mat('craneRail', { color: 0x3a4048, roughness: .5, metalness: .4 });
     for (const a of aisleList) {
       const rInfo = { title: `Trilho do transelevador ${nn(a.no)}`, type: 'Trilho de piso e guia superior', desc: 'O transelevador anda sobre este trilho de aço e é guiado por outro trilho no topo das prateleiras.' };
-      bBox(railM, (L - 1.1) / 2, .05, a.z, L + 4.1, .1, .14, 0, rInfo);
-      bBox(railM, (L - 1.1) / 2, RACK_H + .35, a.z, L + 4.1, .12, .14, 0, rInfo, { shadow: false });
+      bBox(railM, L / 2, .05, a.z, L + 5.6, .1, .14, 0, rInfo);
+      bBox(railM, L / 2, RACK_H + .35, a.z, L + 5.6, .12, .14, 0, rInfo, { shadow: false });
       for (let b = 0; b <= bays; b += 3) bBox(railM, b * BAY_L, RACK_H + .3, a.z, .08, .06, 3.7, 0, rInfo, { shadow: false });
-      for (const x of [-2.55, L + 1.45]) bBox(yellow(), x, .2, a.z, .14, .3, .4, 0, rInfo);
+      for (const x of [-2.75, L + 2.75]) bBox(yellow(), x, .2, a.z, .14, .3, .4, 0, rInfo);
       const st = makeStation(a);
+      makeBackStub(a);
       makeCraneFor(a, st);
     }
     // case conveyors: station -> collector -> shipping line (drawn in the flow direction)
-    const top = aisleList.filter(a => a.k < 4).sort((p, q) => p.stZ - q.stZ), bot = aisleList.filter(a => a.k >= 4).sort((p, q) => q.stZ - p.stZ);
-    const colInfo = k => ({ title: `Coletor da doca ${nn(k + 1)}`, type: 'Esteira de rolos', desc: `Junta as caixas das estações de separação e leva até a doca ${nn(k + 1)}. Nos cruzamentos uma caixa espera a outra passar.`, status: () => `${state.flows.filter(f => !f.done).length} caixas andando nas esteiras` });
-    const dockInfo = k => ({ title: `Esteira da doca ${nn(k + 1)}`, type: 'Esteira de rolos', desc: `Leva as caixas até o robô que carrega o caminhão da doca ${nn(k + 1)}.`, status: () => `${state.docks[k] ? state.docks[k].loaded : 0} caixas no caminhão` });
-    [[top, 1, DOCKZ[0], 0], [bot, -1, DOCKZ[1], 1]].forEach(([grp, dir, dz, k]) => {
+    const grpR = aisleList.filter(a => a.grp === 'R').sort((p, q) => p.stZ - q.stZ), grpL = aisleList.filter(a => a.grp === 'L').sort((p, q) => q.stZ - p.stZ);
+    const colInfo = k => ({ title: `Coletor da doca ${nn(k === 0 ? 2 : 4)}`, type: 'Esteira de rolos', desc: `Junta as caixas das estações de separação e leva até a doca ${nn(k === 0 ? 2 : 4)}. Nos cruzamentos uma caixa espera a outra passar.`, status: () => `${state.flows.filter(f => !f.done).length} caixas andando nas esteiras`, machine: 'cases' });
+    const dockInfo = k => ({ title: `Esteira da doca ${nn(k === 0 ? 2 : 4)}`, type: 'Esteira de rolos', desc: `Leva as caixas até o robô que carrega o caminhão.`, status: () => `${state.docks[k] ? state.docks[k].loaded : 0} caixas no caminhão`, machine: 'cases' });
+    [[grpR, 1, DR, 0], [grpL, -1, DL, 1]].forEach(([grp, dir, dz, k]) => {
       conveyor(XC, grp[0].stZ - dir * .45, XC, dz + dir * .45, { info: colInfo(k) });
       conveyor(XC - .45, dz, XEND - .3, dz, { info: dockInfo(k) });
       grp.forEach((a, i) => {
         const st = a.station;
-        conveyor(-4.85, a.stZ, XC + .45, a.stZ, { info: { title: `Esteira da estação ${nn(a.no)}`, type: 'Esteira de rolos', desc: 'O operador coloca aqui as caixas separadas. Elas seguem sozinhas até a doca.', status: () => `${state.picked} caixas separadas hoje` } });
+        conveyor(-4.85, a.stZ, XC + .45, a.stZ, { info: { title: `Esteira da estação ${nn(a.no)}`, type: 'Esteira de rolos', desc: 'O operador coloca aqui as caixas separadas. Elas seguem sozinhas até a doca.', status: () => `${state.picked} caixas separadas hoje`, machine: 'cases' } });
         st.path = [{ x: -5.05, z: a.stZ }, { x: XC, z: a.stZ, key: i ? 'n' + a.no : null }, ...grp.slice(i + 1).map(b => ({ x: XC, z: b.stZ, key: 'n' + b.no })), { x: XC, z: dz }, { x: XEND, z: dz }];
         st.beltStart = new THREE.Vector3(-5.05, 0, a.stZ);
       });
-      const gt = makeScanGate(); gt.position.set(-12.5, 0, dz); gt.rotation.y = Math.PI / 2;
+      const gt = makeScanGate(); gt.position.set(-21, 0, dz); gt.rotation.y = Math.PI / 2;
       staticG.add(tag(gt, { title: 'Portal leitor', type: 'Scanner de código de barras', desc: 'Lê a etiqueta de cada caixa antes de entrar no caminhão.', status: () => `${state.shipped} leituras hoje` }));
     });
-    DOCKZ.forEach((dz, k) => makeDock(k, dz));
-    // fence closing the far end of all aisles
+    SHIPZ.forEach((dz, i) => { if (i === 1) makeDock(0, dz, 2); else if (i === 3) makeDock(1, dz, 4); else makeDockFrame(dz, i + 1); });
+    // fence closing the back end of the automatic aisles (the P&D stubs pass through it)
     const farInfo = { title: 'Cerca dos transelevadores', type: 'Segurança', desc: 'Fecha o fundo dos corredores automáticos. Só a manutenção entra, com tudo desligado.' };
-    fenceLine(L + 2.2, -.7, L + 2.2, zR / 2 - .6, farInfo); fenceLine(L + 2.2, zR / 2 + .6, L + 2.2, zR + .7, farInfo);
-    { const gt = makeFenceGate(); gt.position.set(L + 2.2, 0, zR / 2); gt.rotation.y = Math.PI / 2; staticG.add(tag(gt, { title: 'Portão de manutenção', type: 'Segurança', desc: 'Portão com cadeado e intertravamento: abrir para tudo.', status: () => 'Fechado e travado' })); }
+    const FX = L + 2.6, stubZ = aisleList.map(a => a.stZ).sort((p, q) => p - q);
+    let fz0 = -.7;
+    for (const sz of stubZ) { fenceLine(FX, fz0, FX, sz - .75, farInfo); fz0 = sz + .75; }
+    fenceLine(FX, fz0, FX, zR + .7, farInfo);
+    { const gt = makeFenceGate(); gt.position.set(FX + .1, 0, (stubZ[half - 1] + stubZ[half]) / 2); gt.rotation.y = Math.PI / 2; staticG.add(tag(gt, { title: 'Portão de manutenção', type: 'Segurança', desc: 'Portão com cadeado e intertravamento: abrir para tudo.', status: () => 'Fechado e travado' })); }
 
-    // ---- pallet areas with forklifts, pallet jacks and AGVs (each vehicle in its own area) ----
+    // ---- pallet conveyor loop: infeed (left) -> down the left side -> bottom -> RGV -> back stubs; empties go up the right side ----
+    buildPalletLoop();
+    // ---- receiving docks with trucks being unloaded ----
+    RECVX.forEach((x, i) => makeRecvDock(i, x, i === 0 || i === 3));
+    // ---- vehicles, staging, production, palletizing ----
     buildYard();
 
     // ---- safety equipment ----
     const extInfo = { title: 'Extintor de incêndio', type: 'Segurança', desc: 'Extintor sinalizado, revisado e a no máximo 15 m de qualquer ponto do galpão.' };
-    for (let x = XW0 + 6; x < XW1 - 14; x += 14) { const e = makeExtinguisher(); e.position.set(x, 0, ZT + .3); staticG.add(tag(e, extInfo)); }
-    for (let zz = ZT + 8; zz < ZW - 10; zz += 14) { const e = makeExtinguisher(); e.rotation.y = -Math.PI / 2; e.position.set(XW1 - .3, 0, zz); staticG.add(tag(e, extInfo)); }
-    for (const zz of [4, 14, 32, 40]) { const e = makeExtinguisher(); e.rotation.y = Math.PI / 2; e.position.set(XW0 + .3, 0, zz); staticG.add(tag(e, extInfo)); }
+    for (let x = XW0 + 8; x < XW1 - 6; x += 16) { const e = makeExtinguisher(); e.position.set(x, 0, ZT + .3); staticG.add(tag(e, extInfo)); }
+    for (let zz = ZT + 10; zz < ZW - 6; zz += 16) { if (near(zz, [GATEZ], 5) || (zz < 34 && zz > -7)) continue; const e = makeExtinguisher(); e.rotation.y = -Math.PI / 2; e.position.set(XW1 - .3, 0, zz); staticG.add(tag(e, extInfo)); }
+    for (const zz of [-8, 12, 58, 80]) { const e = makeExtinguisher(); e.rotation.y = Math.PI / 2; e.position.set(XW0 + .3, 0, zz); staticG.add(tag(e, extInfo)); }
     const hydInfo = { title: 'Hidrante', type: 'Segurança contra incêndio', desc: 'Caixa de hidrante com mangueira, sinalizada e desobstruída.' };
-    [[10, ZT + .15, 0], [34, ZT + .15, 0], [XW1 - .15, 18, -Math.PI / 2], [XW1 - .15, 44, -Math.PI / 2], [XW0 + .15, 9, Math.PI / 2], [-12, ZW - .15, Math.PI], [26, ZW - .15, Math.PI]].forEach(([x, zz, ry]) => { const h = makeHydrant(); h.position.set(x, 0, zz); h.rotation.y = ry; staticG.add(tag(h, hydInfo)); });
-    const exitInfo = { title: 'Saída de emergência', type: 'Segurança', desc: 'Porta corta-fogo com barra antipânico e placa SAÍDA iluminada.' };
-    [[22, ZT + .05, 0], [XW1 - .05, 31, -Math.PI / 2], [50, ZW - .05, Math.PI], [XW0 + .05, 40, Math.PI / 2]].forEach(([x, zz, ry]) => { const d = makeExitDoor(); d.position.set(x, 0, zz); d.rotation.y = ry; staticG.add(tag(d, exitInfo)); });
+    [[16, ZT + .15, 0], [48, ZT + .15, 0], [XW1 - .15, 50, -Math.PI / 2], [XW1 - .15, 70, -Math.PI / 2], [XW0 + .15, 22, Math.PI / 2], [XW0 + .15, 66, Math.PI / 2], [30, ZW - .15, Math.PI], [62, ZW - .15, Math.PI]].forEach(([x, zz, ry]) => { const h = makeHydrant(); h.position.set(x, 0, zz); h.rotation.y = ry; staticG.add(tag(h, hydInfo)); });
+    // fire exits where the plan has them
+    const exitInfo = { title: 'Saída de emergência', type: 'Segurança', desc: 'Porta corta-fogo com barra antipânico e placa SAÍDA iluminada.', actions: [{ id: 'drill', label: 'Simular evacuação', run: () => evacuationDrill() }] };
+    [[XW0 + .05, 4, Math.PI / 2], [XW0 + .05, 72, Math.PI / 2], [10, ZT + .05, 0], [56, ZT + .05, 0], [74, ZW - .05, Math.PI], [XW1 - .05, 100, -Math.PI / 2]].forEach(([x, zz, ry]) => {
+      const d = makeExitDoor(); d.position.set(x, 0, zz); d.rotation.y = ry; staticG.add(tag(d, exitInfo));
+      const t = textPlane('SAÍDA DE EMERGÊNCIA', { w: 5.2, h: .5, size: 70, color: '#94a3b8', spacing: 4 });
+      const side = Math.abs(Math.abs(ry) - Math.PI / 2) < .1;
+      t.position.set(x + (side ? (ry > 0 ? 1.4 : -1.4) : 0), .02, zz + (side ? 0 : (ry === 0 ? 1.4 : -1.4))); t.rotation.z = side ? 0 : Math.PI / 2; staticG.add(t);
+    });
     const mirInfo = { title: 'Espelho convexo', type: 'Segurança', desc: 'Mostra quem vem do outro lado do cruzamento.' };
-    [[-2.9, zR + .8, Math.PI / 4], [L + 2.6, zR + .8, -Math.PI / 4], [23.7, zR + .8, 0], [L + 2.6, 1.0, -Math.PI / 2]].forEach(([x, zz, ry]) => { const m = makeMirror(); m.position.set(x, 0, zz); m.rotation.y = ry; staticG.add(tag(m, mirInfo)); });
+    [[-2.9, zR + .8, Math.PI / 4], [L + 2.6, zR + .8, -Math.PI / 4], [XBL - 1.4, ZML - 1.6, -Math.PI * .75], [-13.4, ZRL - 1.4, Math.PI * .25]].forEach(([x, zz, ry]) => { const m = makeMirror(); m.position.set(x, 0, zz); m.rotation.y = ry; staticG.add(tag(m, mirInfo)); });
     const spInfo = { title: 'Limite de velocidade', type: 'Sinalização', desc: 'Veículos andam no máximo a 10 km/h dentro do galpão.' };
-    [[-20.6, LANE1], [2.4, LANE1], [21.8, LANE2], [L + 4.6, 2.2]].forEach(([x, zz]) => { const s = makeSpeedSign('10'); s.position.set(x, 0, zz); staticG.add(tag(s, spInfo)); });
-    const zebra = (x, z0, z1) => { for (let zz = z0; zz < z1; zz += .7) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.7, .35), wLine); p.rotation.x = -Math.PI / 2; p.position.set(x, .014, zz); staticG.add(p); } };
-    zebra(23.7, zR + 2.3, ZW - 1);
-    // electrical cabinets along the top wall
-    [4, 16, 28, 40].forEach((x, i) => {
-      const cb = makeCabinet(); cb.position.set(x, 0, ZT + .45);
-      staticG.add(tag(cb, { title: `Quadro elétrico Q${i + 1}`, type: 'Painel elétrico', desc: `Alimenta os transelevadores e as esteiras dos corredores ${nn(i * 2 + 1)} e ${nn(i * 2 + 2)}. Acesso só para eletricista.`, status: () => 'Ligado · sem alarmes' }));
-      const lb = boltLabel(`Q${i + 1}`); lb.position.set(x, .03, ZT + 2.5); staticG.add(lb);
+    [[-21.5, 50], [19.5, ZW - 7], [XBL + 4.4, 91.5], [XBL - 1.6, -14], [-6, ZT + 2.2]].forEach(([x, zz]) => { const s = makeSpeedSign('10'); s.position.set(x, 0, zz); staticG.add(tag(s, spInfo)); });
+    // electrical cabinets Q1..Q4 where the plan has them
+    [[5.8, ZML + 3.4, Math.PI], [XBL - 3.2, 17.4, -Math.PI / 2], [-10.4, (DR + DL) / 2, Math.PI / 2], [3.5, ZRL - 4.4, 0]].forEach(([x, zz, ry], i) => {
+      const cb = makeCabinet(); cb.position.set(x, 0, zz); cb.rotation.y = ry;
+      const info = { title: `Quadro elétrico Q${i + 1}`, type: 'Painel elétrico', desc: ['Alimenta a esteira de entrada e o recebimento.', 'Alimenta a esteira de paletes, o RGV e os transelevadores.', 'Alimenta as estações de separação e as esteiras de caixas.', 'Alimenta a volta dos paletes vazios e o empilhador.'][i] + ' Acesso só para eletricista.', status: () => 'Ligado · sem alarmes', metrics: () => [['Tensão', '380 V'], ['Consumo', (38 + i * 7 + Math.round(Math.sin(performance.now() / 4000 + i) * 4)) + ' kW'], ['Alarmes', 0]] };
+      staticG.add(tag(cb, info));
+      const lb = boltLabel(`Q${i + 1}`); lb.position.set(x + Math.sin(ry) * 2.2, .03, zz + Math.cos(ry) * 2.2); lb.rotation.z = Math.PI / 2; staticG.add(lb);
     });
     // operator terminals
     const kioskInfo = n => ({ title: `Terminal ${n}`, type: 'Computador do operador', desc: 'Onde o operador confere pedidos, imprime etiquetas e confirma a separação.', status: () => `Online · ${state.shipped} caixas expedidas hoje` });
-    [[-15.5, DOCKZ[0] - 3.2, Math.PI / 2], [-15.5, DOCKZ[1] + 3.2, Math.PI / 2], [48, LANE1, -Math.PI / 2], [L + 5.5, 1.0, -Math.PI / 2]].forEach(([x, zz, ry], i) => {
+    [[-7.4, DR + 1.9, Math.PI / 2], [-7.4, DL - 1.9, Math.PI / 2], [44, zR + 4.6, Math.PI], [22, ZW - 3.4, Math.PI]].forEach(([x, zz, ry], i) => {
       const k = makeKiosk(); k.position.set(x, 0, zz); k.rotation.y = ry; staticG.add(tag(k, kioskInfo(i + 1)));
       const ic = monitorIcon(); ic.position.set(x + Math.sin(ry) * 1.1, .025, zz + Math.cos(ry) * 1.1); ic.rotation.z = ry; staticG.add(ic);
     });
-    // stretch wrapper (left side) and finished pallets waiting
-    section({ title: 'Envolvedora de paletes', type: 'Equipamento', desc: 'Gira o palete e envolve com filme stretch antes da expedição.', status: () => 'Envolvendo palete agora' }, () => {
+    // stretch wrapper next to the shipping area
+    section({ title: 'Envolvedora de paletes', type: 'Equipamento', desc: 'Gira o palete e envolve com filme stretch antes da expedição.', status: () => state.stopped.wrap ? 'Parada pelo operador' : 'Envolvendo palete agora', machine: 'wrap' }, () => {
       const wrapper = new THREE.Group();
       wrapper.add(mesh(new THREE.CylinderGeometry(1.0, 1.0, .12, 28), darkMetal(), 0, .06, 0));
       wrapper.add(mesh(new THREE.BoxGeometry(.25, 2.4, .25), mat('wrapper', { color: C.blue, roughness: .4 }), 1.2, 1.2, 0));
       const st = makePalletStack(3); st.position.y = .12; wrapper.add(st);
       const roll = mesh(new THREE.CylinderGeometry(.09, .09, .5, 12), mat('film', { color: 0xe2e8f0, roughness: .2 }), 1.02, .6, 0); wrapper.add(roll);
-      wrapper.position.set(-16, 0, 10); staticG.add(wrapper);
-      state.anim.push(t => { st.rotation.y = t * .9; roll.position.y = .5 + (Math.sin(t * .5) + 1) * .55; });
-      rect(-17.6, 8.4, -14.4, 11.6, lineMat, .08);
-    });
-    section({ title: 'Paletes prontos', type: 'Expedição', desc: 'Paletes fechados e envolvidos, aguardando conferência.' }, () => {
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const p = makePalletStack(2 + ((i + j) % 2)); p.position.set(-20.2 + j * 1.5, 0, 2 + i * 1.7); staticG.add(p); }
-      rect(-21, 1.1, -18.6, 6.3, lineMat, .08);
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const p = makePalletStack(2 + ((i * 2 + j) % 2)); p.position.set(-20.2 + j * 1.5, 0, 31 + i * 1.7); staticG.add(p); }
-      rect(-21, 30.1, -18.6, 35.3, lineMat, .08);
+      wrapper.position.set(-23.5, 0, 6); staticG.add(wrapper);
+      state.anim.push(t => { if (state.stopped.wrap) return; st.rotation.y = t * .9; roll.position.y = .5 + (Math.sin(t * .5) + 1) * .55; });
+      rect(-25.1, 4.4, -21.9, 7.6, lineMat, .08);
     });
 
-    // ---- mezzanine (top right) with stairs ----
-    section({ title: 'Mezanino técnico', type: 'Plataforma elevada', desc: 'Plataforma com guarda-corpo e escada para manutenção dos transelevadores.', status: () => 'Acesso liberado só com EPI' }, () => {
-      const mx0 = XW1 - 12.5, mx1 = XW1 - .5, mz0 = ZT + .5, mz1 = ZT + 5.5, MH = 2.6;
-      const white = mat('mezWhite', { color: 0xe5e7eb, roughness: .5, metalness: .3 });
-      staticG.add(mesh(new THREE.BoxGeometry(mx1 - mx0, .14, mz1 - mz0), mat('mezDeck', { color: 0x1f2227, roughness: .8 }), (mx0 + mx1) / 2, MH, (mz0 + mz1) / 2));
-      for (const x of [mx0 + .1, (mx0 + mx1) / 2, mx1 - .1]) for (const zz of [mz0 + .1, mz1 - .1]) staticG.add(mesh(new THREE.BoxGeometry(.14, MH, .14), white, x, MH / 2, zz));
-      const yM = mat('fenceGateY', { color: C.safety });
-      for (const [x0, z0, x1, z1] of [[mx0, mz1, mx1 - 1.1, mz1], [mx0, mz0, mx0, mz1]]) {
-        const len = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0), n = Math.max(1, Math.round(len / 1.2));
-        for (let i = 0; i <= n; i++) staticG.add(mesh(new THREE.BoxGeometry(.06, 1.1, .06), yM, x0 + (x1 - x0) * i / n, MH + .62, z0 + (z1 - z0) * i / n));
-        for (const yy of [1.15, .6]) { const r = mesh(new THREE.BoxGeometry(len, .05, .05), yM, (x0 + x1) / 2, MH + yy, (z0 + z1) / 2); r.rotation.y = ry; staticG.add(r); }
-      }
-      const sx = mx1 - .55, steps = 13, run = 3.8;
-      for (let i = 0; i < steps; i++) staticG.add(mesh(new THREE.BoxGeometry(.95, .04, run / steps + .02), mat('mezStep', { color: 0xf3f4f6, roughness: .6, metalness: .3 }), sx, MH - (i + 1) * MH / (steps + 1), mz1 + (i + .5) * run / steps));
-      for (const dx of [-.5, .5]) {
-        const ang = Math.atan2(MH, run), L2 = Math.hypot(MH, run);
-        const st = mesh(new THREE.BoxGeometry(.05, .22, L2), white, sx + dx, MH / 2 - .1, mz1 + run / 2); st.rotation.x = ang; staticG.add(st);
-        const hr = mesh(new THREE.BoxGeometry(.04, .04, L2), white, sx + dx, MH / 2 + 1.0, mz1 + run / 2); hr.rotation.x = ang; staticG.add(hr);
-      }
-      for (let i = 0; i < 3; i++) { const cb = makeCabinet(); cb.position.set(mx0 + 2 + i * 2.8, MH + .07, mz0 + .4); staticG.add(cb); }
-    });
+    // ---- outside: the plan's grid bubbles, titles, north arrow and title block ----
+    buildPlanMarks({ XW0, XW1, ZT, ZW });
 
-    // ---- rooms (bottom right) ----
-    const RZ0 = ZW - 7.6, RZ1 = ZW - .2;
-    const rooms = [{ name: 'VESTIÁRIO', w: 5 }, { name: 'SALA DE REUNIÃO', w: 8.6, meet: true }, { name: 'SALA DE CONTROLE', w: 6.4 }];
-    let rxe = XW1 - .2; const roomRects = [];
-    for (const r of rooms) { roomRects.unshift({ ...r, x0: rxe - r.w, x1: rxe, z0: RZ0, z1: RZ1 }); rxe -= r.w; }
-    for (const r of roomRects) {
-      const info = { title: r.name.charAt(0) + r.name.slice(1).toLowerCase(), type: 'Sala', desc: r.meet ? 'CW e IK em reunião: metas, clínicas parceiras e resultados na TV.' : r.name.includes('CONTROLE') ? 'Monitora transelevadores, esteiras, robôs e docas em tempo real.' : 'Armários e bancos da equipe.', view: () => roomView(r) };
-      if (r.meet) state.meetingRoom = r;
-      section(info, () => buildRoom(r, RZ0, RZ1));
+    // ---- rooms along the bottom wall (doors face the warehouse) ----
+    const RX0 = XW1 - 7.4;
+    const rooms = [{ name: 'SALA DE CONTROLE', w: 8.4 }, { name: 'SALA DE REUNIÃO', w: 10, meet: true }, { name: 'ESCRITÓRIO', w: 8.6, office: true }, { name: 'VESTIÁRIO', w: 7.4 }];
+    let rz = 33.2;
+    for (const r of rooms) {
+      const rr = { ...r, zMax: rz, zMin: rz - r.w, xDoor: RX0, depth: XW1 - .2 - RX0 };
+      rz -= r.w;
+      const info = { title: r.name.charAt(0) + r.name.slice(1).toLowerCase(), type: 'Sala', desc: r.meet ? 'CW e IK em reunião: metas, clínicas parceiras e resultados na TV.' : r.name.includes('CONTROLE') ? 'Monitora transelevadores, esteiras, robôs e docas em tempo real.' : r.office ? 'Escritório do administrativo: notas fiscais, pedidos e atendimento às clínicas.' : 'Armários e bancos da equipe.', view: () => roomView(rr), actions: [{ id: 'room-in', label: 'Ver por dentro', run: () => roomView(rr) }] };
+      section(info, () => buildRoom(rr));
     }
+    // charging room (small room at the bottom right, like the plan)
+    section({ title: 'Sala de recarga', type: 'Carregadores', desc: 'Carregadores das empilhadeiras, paleteiras e AGVs. Área ventilada e sinalizada.', status: () => 'Carregadores prontos', metrics: () => [['Carregadores', 4], ['Tensão', '48 V'], ['Ventilação', 'Ligada']] }, () => {
+      const z0 = ZT + .3, z1 = -6.2, x0 = RX0;
+      for (let i = 0; i < 4; i++) { const c = makeCharger(); c.position.set(XW1 - .45, 0, z0 + 2 + i * 3.2); c.rotation.y = -Math.PI / 2; staticG.add(c); }
+      rect(x0, z0, XW1 - .2, z1, lineMat, .1);
+      const t = textPlane('RECARGA', { w: 6, h: .9, size: 120, color: '#cbd5e1', spacing: 8 }); t.position.set(x0 + 1.2, .03, (z0 + z1) / 2); t.rotation.z = Math.PI / 2; staticG.add(t);
+      const p = makePPE(); p.position.set(x0 + 2.2, 0, z1 - .3); p.rotation.y = Math.PI; staticG.add(p);
+      const f = makeFirstAid(); f.position.set(x0 + 4.8, 0, z1 - .15); f.rotation.y = Math.PI; staticG.add(f);
+    });
 
     // night lighting (no visible light boxes)
-    const nIn = isMobile ? 3 : 6;
+    const nIn = isMobile ? 4 : 8;
     for (let i = 0; i < nIn; i++) {
-      const pl = new THREE.PointLight(0xfff4e0, 0, 46, 1.3);
-      pl.position.set(XW0 + (i + .5) * W / nIn, WH - 1.2, i % 2 ? zR + 9 : zR * .45); staticG.add(pl); state.nightLights.push({ l: pl, i: 90 });
+      const pl = new THREE.PointLight(0xfff4e0, 0, 60, 1.3);
+      pl.position.set(XW0 + ((i % 4) + .5) * W / 4, WH - 1.2, i < 4 ? zR * .3 : zR * .85); staticG.add(pl); state.nightLights.push({ l: pl, i: 120 });
     }
 
     flushBatches();
 
-    const s = sun.shadow.camera; const half = Math.max(W, D) / 2 + 14;
-    s.left = -half; s.right = half; s.top = half; s.bottom = -half; s.near = 1; s.far = 320; s.updateProjectionMatrix();
+    const s = sun.shadow.camera; const halfS = Math.max(W, D) / 2 + 22;
+    s.left = -halfS; s.right = halfS; s.top = halfS; s.bottom = -halfS; s.near = 1; s.far = 420; s.updateProjectionMatrix();
     const cx = (XW0 + XW1) / 2, cz = (ZT + ZW) / 2;
-    sun.target.position.set(cx, 0, cz); sun.position.set(cx - 40, 110, cz + 35);
+    sun.target.position.set(cx, 0, cz); sun.position.set(cx + 60, 150, cz + 40);
 
     applyDayNight();
     fitCameras();
+  }
+
+  // ---- plan marks outside the building: grid bubbles (letters/numbers), area titles, north arrow, title block ----
+  function buildPlanMarks({ XW0, XW1, ZT, ZW }) {
+    const g = new THREE.Group(); staticG.add(g);
+    const lineM = new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: .55, depthWrite: false });
+    const seg = (x0, z0, x1, z1, t = .08, dash = .8) => {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      for (let u = 0; u < len; u += dash * 2) { const e = Math.min(len, u + dash), a = u / len, b = e / len; const p = new THREE.Mesh(new THREE.PlaneGeometry((b - a) * len, t), lineM); p.rotation.x = -Math.PI / 2; p.rotation.z = -Math.atan2(z1 - z0, x1 - x0); p.position.set(x0 + (x1 - x0) * (a + b) / 2, .01, z0 + (z1 - z0) * (a + b) / 2); g.add(p); }
+    };
+    const bubTex = {};
+    const bubble = (txt, x, z) => {
+      const tex = bubTex[txt] || (bubTex[txt] = canvasTex(128, 128, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#94a3b8'; c.lineWidth = 7; c.beginPath(); c.arc(w / 2, h / 2, w / 2 - 6, 0, Math.PI * 2); c.stroke(); c.fillStyle = '#cbd5e1'; c.font = '700 60px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, w / 2, h / 2 + 3); }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.rotation.z = Math.PI / 2; m.position.set(x, .02, z); g.add(m);
+    };
+    const letters = 'ABCDEFGHJKLMN'.split('');
+    const nz = 11, nx = 11;
+    for (let i = 0; i < nz; i++) {
+      const zz = ZW - (i + .5) * (ZW - ZT) / nz, L2 = letters[i];
+      seg(XW0 - 1, zz, XW0 - 16, zz); bubble(L2, XW0 - 18, zz);
+      seg(XW1 + 1, zz, XW1 + 10, zz); bubble(L2, XW1 + 12, zz);
+    }
+    for (let i = 0; i < nx; i++) {
+      const xx = XW0 + (i + .5) * (XW1 - XW0) / nx;
+      seg(xx, ZT - 1, xx, ZT - 6); bubble(String(i + 1), xx, ZT - 8);
+      seg(xx, ZW + 1, xx, ZW + 18); bubble(String(i + 1), xx, ZW + 20);
+    }
+    const txt = (t, x, z, w, h, rot = Math.PI / 2, color = '#94a3b8') => { const m = textPlane(t, { w, h, size: 110, color, spacing: 14, alpha: .95 }); m.position.set(x, .02, z); m.rotation.z = rot; g.add(m); return m; };
+    txt('EXPEDIÇÃO · SAÍDA', XW0 - 30, (state.DOCKZ[0] + state.DOCKZ[1]) / 2, 26, 2.2);
+    txt('RECEBIMENTO · ENTRADA', -7.7, ZW + 26, 30, 2.2, 0);
+    txt('PORTÃO DA PRODUÇÃO', XW1 + 4.5, state.GATEZ, 14, 1.4);
+    // north arrow (north is the top of the default view)
+    const nTex = canvasTex(256, 256, (c) => { c.clearRect(0, 0, 256, 256); c.strokeStyle = '#94a3b8'; c.lineWidth = 6; c.beginPath(); c.arc(128, 140, 80, 0, Math.PI * 2); c.stroke(); c.fillStyle = '#cbd5e1'; c.beginPath(); c.moveTo(128, 50); c.lineTo(160, 190); c.lineTo(128, 165); c.lineTo(96, 190); c.closePath(); c.fill(); c.font = '800 44px Arial'; c.textAlign = 'center'; c.fillText('N', 128, 40); });
+    const na = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: nTex, transparent: true, depthWrite: false })); na.rotation.x = -Math.PI / 2; na.rotation.z = Math.PI / 2; na.position.set(XW1 - 48, .02, ZW + 12); g.add(na);
+    // title block
+    const tb = canvasTex(1024, 512, (c, w, h) => {
+      c.clearRect(0, 0, w, h); c.strokeStyle = '#94a3b8'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12);
+      [150, 250, 330, 410].forEach(y => { c.beginPath(); c.moveTo(6, y); c.lineTo(w - 6, y); c.stroke(); });
+      c.fillStyle = '#e2e8f0'; c.font = '800 70px Arial'; c.fillText('BUY CLUB · CD 3D', 36, 100);
+      c.fillStyle = '#94a3b8'; c.font = '600 36px Arial'; c.fillText('CENTRO DE DISTRIBUIÇÃO · PLANTA BAIXA', 36, 210);
+      c.fillText(`ESCALA 1:500 · ${Math.round(XW1 - XW0)} × ${Math.round(ZW - ZT)} m`, 36, 300);
+      c.fillText(`CORREDORES ${state.aisleList.length} · NÍVEIS ${LEVELS} · REV. 6`, 36, 380);
+      c.fillText('ESTOQUE BUY CLUB · buyclub.us/estoque', 36, 470);
+    });
+    const tbm = new THREE.Mesh(new THREE.PlaneGeometry(36, 18), new THREE.MeshBasicMaterial({ map: tb, transparent: true, depthWrite: false })); tbm.rotation.x = -Math.PI / 2; tbm.rotation.z = Math.PI / 2; tbm.position.set(XW1 - 20, .02, ZW + 14); g.add(tbm);
   }
 
   // ---------- conveyors: always drawn in the flow direction (arrows point where the loads go) ----------
@@ -1402,6 +1665,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       return { j, yA, yB, pA: armSolve(Math.hypot(j.from.x - rp.x, j.from.z - rp.z), j.from.y + .39), pB: armSolve(Math.hypot(j.to.x - rp.x, j.to.z - rp.z), j.to.y + .39), period: j.period || 3.6 };
     };
     state.anim.push((t, dt) => {
+      if (key && halted(key)) { st.task = 'Parado'; return; }
       if (st.phase === 'idle') {
         const j = job();
         if (j) { Object.assign(st, { phase: 'run', rt: 0, grabbed: false, placed: false, plan: plan(j), task: j.task || 'Trabalhando' }); }
@@ -1423,10 +1687,24 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     });
     return st;
   }
-  // ---------- v5 systems: stations, stacker cranes, docks, pallet movers ----------
+  // ---------- v6 systems: stations, stacker cranes, back stubs, pallet loop, RGV, docks, vehicles ----------
   const PDX = -1.0, STY = .56, PICKX = -3.45;
   const frameAnim = []; // visual-only updates, once per frame (not per sub-step)
   const shortN = n => n.length > 26 ? n.slice(0, 25) + '…' : n;
+  const halted = key => !!(state.stopped[key] || state.drillT > 0);
+  function logEvent(kind, text) {
+    const e = { kind, text, t: Date.now() };
+    state.events.push(e); if (state.events.length > 80) state.events.shift();
+    onEvent && onEvent(e);
+  }
+  function evacuationDrill() {
+    state.drillT = 20;
+    logEvent('alerta', 'Simulação de evacuação: todas as máquinas param por 20 s e a equipe vai para as saídas');
+  }
+  function toggleMachine(key, label) {
+    state.stopped[key] = !state.stopped[key];
+    logEvent(state.stopped[key] ? 'alerta' : 'ok', `${label} ${state.stopped[key] ? 'parado pelo operador' : 'ligado de novo'}`);
+  }
   // trapezoidal motion on one axis; returns true when the target is reached
   function axisStep(o, k, vk, target, vmax, acc, dt) {
     const d = target - o[k], ad = Math.abs(d);
@@ -1439,50 +1717,76 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   }
   const linStep = (o, k, target, sp, dt) => { const d = target - o[k]; if (Math.abs(d) <= sp * dt) { o[k] = target; return true; } o[k] += Math.sign(d) * sp * dt; return false; };
 
-  // pallet + load exactly like the instanced one in the rack (so taking/returning it is seamless)
-  function rackLoad(it) {
+  // ---- pallets: same look in the rack, on the cranes, the conveyors and the trucks ----
+  const loadMats = new Map();
+  const loadMat = c => { const k = c.getHex(); if (!loadMats.has(k)) loadMats.set(k, new THREE.MeshStandardMaterial({ map: state.loadTex, color: c, roughness: .85 })); return loadMats.get(k); };
+  const TONES = [0xc79a62, 0xbf8f55, 0xd1a670, 0xb8864f, 0xe8e4dc, 0xf1efe9].map(h => new THREE.Color(h));
+  // group origin = bottom of the pallet
+  function rackPallet(qty, color, info) {
     const g = new THREE.Group();
-    const pb = .24 + it.level * LEVEL_H;
-    g.position.set(it.pos.x, pb, it.pos.z);
-    const p = new THREE.Mesh(state.palGeo, state.palMat); p.position.y = .06; p.receiveShadow = true; g.add(p);
-    const [sx, sy, sz] = it.scale;
-    const b = new THREE.Mesh(state.boxGeo, new THREE.MeshStandardMaterial({ map: state.loadTex, color: state.baseColors[it.idx], roughness: .85 }));
-    b.scale.set(sx, sy, sz); b.position.y = .12 + .3 * sy; b.castShadow = true; g.add(b);
+    const p = new THREE.Mesh(state.palGeo, state.palMat); p.position.y = .06; p.castShadow = true; p.receiveShadow = true; g.add(p);
+    const b = new THREE.Mesh(state.boxGeo, loadMat(color || TONES[Math.floor(Math.random() * TONES.length)])); b.castShadow = true; g.add(b);
+    g.userData.box = b; g.userData.qty = qty;
+    setPalletQty(g, qty);
+    g.userData.info = info || { title: qty > 0 ? 'Palete cheio' : 'Palete vazio', type: 'Palete', desc: qty > 0 ? 'Palete com caixas lacradas, a caminho da prateleira.' : 'Palete de madeira vazio, voltando para ser empilhado e reaproveitado.', status: () => g.userData.qty > 0 ? `${g.userData.qty} caixas` : 'Vazio' };
+    state.dynPick.add(g);
+    return g;
+  }
+  function setPalletQty(g, qty) {
+    g.userData.qty = qty; const b = g.userData.box; if (!b) return;
+    b.visible = qty > 0; const sy = loadSy(qty); b.scale.set(.95, sy, .95); b.position.y = .12 + .3 * sy;
+  }
+  function rackLoad(it) {
+    const g = rackPallet(it.qty, state.baseColors[it.idx], { title: shortN(it.product.name), type: `Palete · ${it.product.brand || ''}`, desc: `Palete do endereço ${it.code}.`, status: () => `${it.qty} caixas no palete` });
+    g.position.set(it.pos.x, .24 + it.level * LEVEL_H, it.pos.z);
+    g.userData.box.scale.x = it.scale[0]; g.userData.box.scale.z = it.scale[2];
     g.userData.item = it;
     return g;
   }
+  function dropPallet(g) { state.dynPick.delete(g); g.removeFromParent(); }
   const ZM = new THREE.Matrix4().makeScale(0, 0, 0);
   function setInstVisible(it, on) {
-    const show = on && (state.levelMax == null || it.level < state.levelMax);
+    const show = on && it.filled && (state.levelMax == null || it.level < state.levelMax);
     state.boxMesh.setMatrixAt(it.idx, show ? it.m : ZM); state.palMesh.setMatrixAt(it.idx, show ? it.pm : ZM);
     state.boxMesh.instanceMatrix.needsUpdate = true; state.palMesh.instanceMatrix.needsUpdate = true;
   }
+  // keep the "where is this product" map pointing at a pallet that is really on the shelf
+  function refreshSlot(p) {
+    let best = null;
+    for (const it of state.inst) if (it.product === p && it.filled && (!best || it.level < best.level)) best = it;
+    if (best) state.slots.set(p.id, best); else state.slots.delete(p.id);
+  }
+  const aisleFree = a => state.inst.filter(it => Math.abs(it.aisleZ - a.z) < .1 && !it.filled && !it.out && !it.reserved).length;
+  const stockGoal = () => Math.min(state.inst.length - 4, state.stockTarget + Math.floor(state.simT / 75));
+  const stockNeed = () => state.filledCount + state.inTransit < stockGoal();
 
   // ---- goods-to-person station at the front of each aisle ----
   function makeStation(a) {
-    const z = a.stZ, out = a.k < 4 ? -1 : 1;
+    const z = a.stZ, out = a.grp === 'R' ? -1 : 1;
     const tex = state.rollTex.clone(); tex.needsUpdate = true;
     const rollMat = new THREE.MeshStandardMaterial({ map: tex, roughness: .3, metalness: .55 });
     const st = { a, z, out, state: 'empty', load: null, it: null, x: PDX, v: 0, n: 0, picked: 0, product: null, tex, claimed: false };
     a.station = st; state.stations.push(st);
     st.pickPos = new THREE.Vector3(-4.35, 0, z); st.putPos = new THREE.Vector3(-4.62, 0, z);
-    const info = { title: `Estação de separação ${nn(a.no)}`, type: 'Estação goods-to-person', desc: `O transelevador traz o palete até aqui e o operador de ${a.s.name} separa as caixas do lado de fora da cerca, sem entrar no corredor.`, status: () => ({ empty: 'Esperando o transelevador', out: 'Palete chegando', pick: `Separando ${st.picked}/${st.n} caixas de ${st.product ? shortN(st.product.name) : ''}`, back: 'Devolvendo o palete', ready: 'Palete pronto para voltar à prateleira' })[st.state] };
+    const info = { title: `Estação de separação ${nn(a.no)}`, type: 'Estação goods-to-person', desc: `O transelevador traz o palete até aqui e o operador de ${a.s.name} separa as caixas do lado de fora da cerca, sem entrar no corredor.`,
+      status: () => ({ empty: 'Esperando o transelevador', incoming: 'Transelevador buscando um palete', out: 'Palete chegando', pick: `Separando ${st.picked}/${st.n} caixas de ${st.product ? shortN(st.product.name) : ''}`, back: 'Palete voltando para o transelevador', ready: 'Palete pronto para voltar à prateleira', collect: 'Transelevador pegando o palete' })[st.state],
+      metrics: () => [['Palete', st.it ? st.it.code : '—'], ['Caixas no palete', st.it ? st.it.qty : '—'], ['Separadas hoje', st.total || 0]],
+      actions: () => [{ id: 'st-aisle', label: 'Ver o corredor', run: () => aisleView(a.z, 1) }, { id: 'st-crane', label: 'Seguir o transelevador', run: () => { const c = state.cranes.find(q => q.a === a); if (c) selectObject(c.mesh, c.mesh.userData.info); } }] };
     st.info = info;
     conveyor(-.6, z, -3.95, z, { info, arrows: false, wide: true, rollMat });
     // safety: fence closing the aisle end, light curtain where the pallet passes, e-stop, mat
     const zs = [a.rowA - .62, a.rowB + .62];
     fenceLine(-2.85, zs[0], -2.85, z - .66); fenceLine(-2.85, z + .66, -2.85, zs[1]);
     for (const zz of zs) fenceLine(-2.85, zz, -.05, zz);
-    section({ title: 'Cortina de luz', type: 'Segurança', desc: 'Se alguém passar a mão ou o corpo pela cortina, o transelevador e a esteira param na hora.', status: () => 'Livre · máquina liberada' }, () => {
+    section({ title: 'Cortina de luz', type: 'Segurança', desc: 'Se alguém passar a mão ou o corpo pela cortina, o transelevador e a esteira param na hora.', status: () => halted('crane' + a.no) ? 'Máquina parada' : 'Livre · máquina liberada' }, () => {
       const lc = makeLightCurtain(); lc.position.set(-2.85, 0, z); staticG.add(lc);
       const es = makeEStop(); es.position.set(-3.6, 0, z + out * .9); staticG.add(es);
     });
     const matM = mat('antiFatigue', { color: 0x15181d, roughness: .95 });
     const m = mesh(new THREE.BoxGeometry(1.1, .02, 1.3), matM, -4.45, .01, z, false); m.receiveShadow = true; staticG.add(tag(m, { title: 'Tapete antifadiga', type: 'Ergonomia', desc: 'Onde o operador fica em pé separando as caixas.' }));
-    // pick-to-light display on a post
     section(info, () => {
       staticG.add(mesh(new THREE.BoxGeometry(.06, 1.5, .06), darkMetal(), -3.3, .75, z - out * .82));
-      const disp = mesh(new THREE.BoxGeometry(.36, .22, .08), mat('ptl', { color: 0x111827, emissive: 0x22c55e, emissiveIntensity: .7 }), -3.3, 1.55, z - out * .82, false); staticG.add(disp);
+      staticG.add(mesh(new THREE.BoxGeometry(.36, .22, .08), mat('ptl', { color: 0x111827, emissive: 0x22c55e, emissiveIntensity: .7 }), -3.3, 1.55, z - out * .82, false));
     });
     state.anim.push((t, dt) => {
       if (st.state === 'out' || st.state === 'back') {
@@ -1494,52 +1798,148 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       } else st.v = 0;
     });
     frameAnim.push(raw => { tex.offset.x -= Math.max(-.12, Math.min(.12, st.v * raw * state.speed / (2 * Math.PI * .036))); });
-    st.receive = (load, it) => { staticG.attach(load); st.load = load; st.it = it; st.product = it.product; st.n = 1 + Math.floor(Math.random() * 3); st.picked = 0; st.x = load.position.x; st.state = 'out'; };
+    st.receive = (load, it) => { staticG.attach(load); st.load = load; st.it = it; st.product = it.product; st.n = it.qty <= 4 ? it.qty : Math.max(1, Math.min(it.qty, 1 + Math.floor(Math.random() * 3))); st.picked = 0; st.x = load.position.x; st.state = 'out'; };
+    st.takeCase = () => { const it = st.it; if (!it) return; it.qty = Math.max(0, it.qty - 1); if (st.load) setPalletQty(st.load, it.qty); st.total = (st.total || 0) + 1; };
     st.giveBack = () => { const l = st.load; st.load = null; st.state = 'empty'; return l; };
     return st;
   }
 
-  // ---- stacker crane: brings a pallet to the station and puts it back in the same slot ----
+  // ---- P&D stub at the back of each aisle: full pallets come in from the RGV, empties go out ----
+  function makeBackStub(a) {
+    const { PBX, PBO, L } = state, z = a.stZ;
+    const tex = state.rollTex.clone(); tex.needsUpdate = true;
+    const rollMat = new THREE.MeshStandardMaterial({ map: tex, roughness: .3, metalness: .55 });
+    const sb = { a, z, state: 'free', load: null, x: PBX, v: 0, mv: null };
+    a.stub = sb; state.stubs.push(sb);
+    const info = { title: `Transportador de fundo ${nn(a.no)}`, type: 'Entrada e saída de paletes (P&D)', desc: 'Recebe do RGV os paletes cheios que o transelevador vai guardar e devolve os paletes vazios para o RGV levar embora.',
+      status: () => ({ free: 'Livre', reserved: 'Reservado: o RGV está trazendo um palete', inbound: 'Palete cheio entrando', in: 'Palete cheio esperando o transelevador', pickup: 'Transelevador pegando o palete', 'reserved-out': 'Transelevador trazendo um palete vazio', outgoing: 'Palete vazio saindo', outReady: 'Palete vazio esperando o RGV', taking: 'RGV pegando o palete vazio' })[sb.state],
+      machine: 'rgv' };
+    conveyor(L + .5, z, PBO + .65, z, { info, arrows: false, wide: true, rollMat });
+    state.anim.push((t, dt) => {
+      if (!sb.mv || halted('rgv')) { sb.v = 0; return; }
+      const before = sb.x, done = linStep(sb, 'x', sb.mv.to, .5, dt);
+      sb.v = (sb.x - before) / Math.max(dt, 1e-6);
+      if (sb.load) sb.load.position.x = sb.x;
+      if (done) { sb.v = 0; sb.state = sb.mv.next; sb.mv = null; }
+    });
+    frameAnim.push(raw => { tex.offset.x += Math.max(-.12, Math.min(.12, sb.v * raw * state.speed / (2 * Math.PI * .036))); });
+    sb.receiveOut = load => { staticG.attach(load); sb.load = load; sb.x = load.position.x; sb.state = 'outgoing'; sb.mv = { to: PBO, next: 'outReady' }; };
+    sb.receiveIn = load => { staticG.attach(load); sb.load = load; sb.x = load.position.x; sb.state = 'inbound'; sb.mv = { to: PBX, next: 'in' }; };
+    sb.take = () => { const l = sb.load; sb.load = null; sb.state = 'free'; return l; };
+    return sb;
+  }
+
+  // ---- stacker crane: fetches pallets for the station, puts them back, stores new ones, sends empties out ----
   function makeCraneFor(a, st) {
     const cr = makeCrane(RACK_H); cr.position.set(PDX, 0, a.z); staticG.add(cr);
     const P = cr.userData.parts;
-    const c = { a, st, mesh: cr, P, x: PDX, vx: 0, y: STY + .08, vy: 0, fz: 0, q: [], load: null, task: 'Iniciando', trips: 0 };
+    const c = { a, st, mesh: cr, P, x: PDX, vx: 0, y: STY + .08, vy: 0, fz: 0, q: [], load: null, task: 'Iniciando', trips: 0, stored: 0 };
     P.carriage.position.y = c.y;
-    tag(cr, { title: `Transelevador ${nn(a.no)}`, type: 'Transelevador de 2 colunas', desc: `Anda no trilho do corredor ${nn(a.no)} a até 4 m/s, sobe ${LEVELS} níveis e busca os paletes de ${a.s.name} para a estação de separação.`, status: () => `Automático · x ${c.x.toFixed(1).replace('.', ',')} m · altura ${c.y.toFixed(1).replace('.', ',')} m · ${Math.abs(c.vx).toFixed(1).replace('.', ',')} m/s · ${c.task}`, follow: true, followView: () => { const t = new THREE.Vector3(c.x + 1.5, Math.max(2.2, Math.min(7, c.y + 1)), a.z); return { target: t, pos: new THREE.Vector3(c.x - 9.5, t.y + 3.2, a.z + .6) }; } });
+    const key = 'crane' + a.no;
+    tag(cr, { title: `Transelevador ${nn(a.no)}`, type: 'Transelevador de 2 colunas', desc: `Anda no trilho do corredor ${nn(a.no)} a até 4 m/s, sobe ${LEVELS} níveis, busca os paletes de ${a.s.name} para a estação e guarda os paletes novos que chegam pelo fundo.`,
+      status: () => halted(key) ? 'Parado' : c.task,
+      metrics: () => [['Posição', `${fmt1(c.x)} m`], ['Altura', `${fmt1(c.y)} m`], ['Velocidade', `${fmt1(Math.abs(c.vx))} m/s`], ['Viagens', c.trips], ['Guardados', c.stored]],
+      machine: key, follow: true,
+      actions: [{ id: 'aisle-cam', label: 'Entrar no corredor', run: () => aisleView(a.z, Math.max(-1, c.x - 6)) }],
+      followView: () => { const t = new THREE.Vector3(c.x + 1.5, Math.max(2.2, Math.min(7, c.y + 1)), a.z); return { target: t, pos: new THREE.Vector3(c.x - 9.5, t.y + 3.2, a.z + .6) }; } });
     state.cranes.push(c);
-    state.anim.push((t, dt) => craneStep(c, dt));
+    state.anim.push((t, dt) => { if (!halted(key)) craneStep(c, dt); else c.vx = c.vy = 0; });
     return c;
   }
-  function planCrane(c) {
+  function craneFetch(c) {
     const st = c.st, lim = state.levelMax == null ? LEVELS : Math.max(1, state.levelMax);
-    if (st.state !== 'empty') { c.q.push({ until: () => st.state === 'empty', task: 'Aguardando a estação' }); return; }
-    let cands = state.inst.filter(it => Math.abs(it.aisleZ - c.a.z) < .1 && !it.out && it.level < lim);
-    if (!cands.length) cands = state.inst.filter(it => Math.abs(it.aisleZ - c.a.z) < .1 && !it.out);
-    if (!cands.length) { c.q.push({ wait: 3, task: 'Sem paletes neste corredor' }); return; }
-    const it = cands[Math.floor(Math.random() * cands.length)];
+    const ok = it => Math.abs(it.aisleZ - c.a.z) < .1 && it.filled && !it.out && !it.reserved;
+    let cands = state.inst.filter(it => ok(it) && it.level < lim);
+    if (!cands.length) cands = state.inst.filter(ok);
+    if (!cands.length) return false;
+    const low = cands.filter(it => it.qty <= 6);
+    const pool = low.length && Math.random() < .5 ? low : cands;
+    const it = pool[Math.floor(Math.random() * pool.length)];
     const Y0 = .24 + it.level * LEVEL_H - .02, dzR = it.pos.z - c.a.z, dzS = st.z - c.a.z, P = c.P;
+    it.out = true; st.state = 'incoming';
     c.q.push(
       { x: it.pos.x, y: Y0, task: `Indo buscar ${it.product.brand} em ${it.code}` },
       { fz: dzR, task: 'Estendendo os garfos' },
-      { fn: () => { it.out = true; setInstVisible(it, false); const l = rackLoad(it); staticG.add(l); P.loadAt.attach(l); c.load = l; } },
+      { fn: () => { setInstVisible(it, false); const l = rackLoad(it); staticG.add(l); P.loadAt.attach(l); c.load = l; } },
       { dy: .1, task: 'Levantando o palete' },
       { fz: 0, task: 'Recolhendo os garfos' },
       { x: PDX, y: STY + .08, task: `Levando ${shortN(it.product.name)} para a estação` },
       { fz: dzS, task: 'Entregando na estação' },
       { dy: -.1 },
-      { fn: () => { st.receive(c.load, it); c.load = null; } },
-      { fz: 0 },
-      { until: () => st.state === 'ready', task: 'Aguardando o operador separar' },
-      { fz: dzS, task: 'Pegando o palete de volta' },
-      { fn: () => { c.load = st.giveBack(); P.loadAt.attach(c.load); } },
-      { dy: .1 },
-      { fz: 0 },
-      { x: it.pos.x, y: Y0 + .1, task: `Devolvendo o palete para ${it.code}` },
-      { fz: dzR, task: 'Guardando o palete' },
-      { dy: -.1 },
-      { fn: () => { c.load.removeFromParent(); c.load = null; it.out = false; setInstVisible(it, true); c.trips++; } },
-      { fz: 0, task: 'Recolhendo os garfos' },
+      { fn: () => { st.receive(c.load, it); c.load = null; c.trips++; } },
+      { fz: 0, task: 'Livre para o próximo trabalho' },
     );
+    return true;
+  }
+  function craneReturn(c) {
+    const st = c.st, it = st.it, sb = c.a.stub, P = c.P, dzS = st.z - c.a.z;
+    const empty = it.qty <= 0;
+    st.state = 'collect';
+    if (empty) sb.state = 'reserved-out';
+    const take = [
+      { x: PDX, y: STY - .02, task: empty ? 'Indo pegar o palete vazio na estação' : 'Indo pegar o palete na estação' },
+      { fz: dzS, task: 'Pegando o palete de volta' },
+      { fn: () => { c.load = st.giveBack(); P.loadAt.attach(c.load); st.it = null; } },
+      { dy: .1 }, { fz: 0 },
+    ];
+    if (!empty) {
+      const Y0 = .24 + it.level * LEVEL_H - .02, dzR = it.pos.z - c.a.z;
+      c.q.push(...take,
+        { x: it.pos.x, y: Y0 + .1, task: `Devolvendo o palete para ${it.code}` },
+        { fz: dzR, task: 'Guardando o palete' },
+        { dy: -.1 },
+        { fn: () => { dropPallet(c.load); c.load = null; it.out = false; instMatrices(it); setInstVisible(it, true); c.trips++; } },
+        { fz: 0, task: 'Recolhendo os garfos' });
+    } else {
+      const dzB = sb.z - c.a.z;
+      c.q.push(...take,
+        { fn: () => { it.filled = false; it.out = false; state.filledCount--; refreshSlot(it.product); c.load.userData.info = { title: 'Palete vazio', type: 'Palete', desc: 'Palete que acabou de esvaziar. Sai pelo fundo do corredor, o RGV leva para a volta de vazios e o empilhador monta pilhas de 8.', status: () => 'Indo para a volta dos vazios' }; c.load.userData.item = null; logEvent('estoque', `Palete de ${it.product.brand} acabou em ${it.code}: vai para reposição`); } },
+        { x: state.PBX, y: STY + .08, task: 'Levando o palete vazio para o fundo do corredor' },
+        { fz: dzB, task: 'Entregando o palete vazio' },
+        { dy: -.1 },
+        { fn: () => { sb.receiveOut(c.load); c.load = null; c.trips++; } },
+        { fz: 0, task: 'Livre para o próximo trabalho' });
+    }
+  }
+  function cranePutAway(c) {
+    const sb = c.a.stub, P = c.P, dzB = sb.z - c.a.z;
+    const free = state.inst.filter(it => Math.abs(it.aisleZ - c.a.z) < .1 && !it.filled && !it.out && !it.reserved);
+    if (!free.length) return false;
+    free.sort((p, q) => p.level - q.level || Math.abs(p.pos.x - 20) - Math.abs(q.pos.x - 20));
+    const it = free[Math.floor(Math.random() * Math.min(6, free.length))];
+    it.reserved = true; sb.state = 'pickup';
+    const Y0 = .24 + it.level * LEVEL_H - .02, dzR = it.pos.z - c.a.z;
+    let qty = 30;
+    c.q.push(
+      { x: state.PBX, y: STY - .02, task: 'Indo pegar o palete novo no fundo do corredor' },
+      { fz: dzB, task: 'Pegando o palete novo' },
+      { fn: () => { c.load = sb.take(); qty = c.load.userData.qty || 30; P.loadAt.attach(c.load); } },
+      { dy: .1 }, { fz: 0 },
+      { x: it.pos.x, y: Y0 + .1, task: `Guardando o palete novo em ${it.code}` },
+      { fz: dzR, task: 'Colocando na prateleira' },
+      { dy: -.1 },
+      { fn: () => {
+        dropPallet(c.load); c.load = null;
+        it.filled = true; it.reserved = false; it.out = false; it.qty = qty; instMatrices(it); setInstVisible(it, true);
+        state.filledCount++; state.inTransit = Math.max(0, state.inTransit - 1); state.restocked++; c.stored++; c.trips++;
+        refreshSlot(it.product);
+        logEvent('entrada', `Transelevador ${nn(c.a.no)} guardou ${qty} caixas de ${it.product.brand} em ${it.code}`);
+      } },
+      { fz: 0, task: 'Livre para o próximo trabalho' },
+    );
+    return true;
+  }
+  function planCrane(c) {
+    const st = c.st, sb = c.a.stub;
+    if (st.state === 'ready' && st.it) {
+      if (st.it.qty > 0) return craneReturn(c);
+      if (sb.state === 'free') return craneReturn(c);
+      if (sb.state === 'in' && cranePutAway(c)) return;
+      c.q.push({ wait: .5, task: 'Esperando o fundo do corredor liberar' }); return;
+    }
+    if (sb.state === 'in' && cranePutAway(c)) return;
+    if (st.state === 'empty' && craneFetch(c)) return;
+    c.q.push({ wait: .4, task: st.state === 'pick' ? 'Aguardando o operador separar' : 'Aguardando' });
   }
   function craneStep(c, dt) {
     if (!c.q.length) planCrane(c);
@@ -1555,55 +1955,70 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     c.mesh.position.x = c.x; c.P.carriage.position.y = c.y; c.P.forks.position.z = c.fz; c.P.mid.position.z = c.fz * .5;
     if (done) c.q.shift();
   }
-
-  // ---- shipping docks: 2 parked trucks being loaded by a robot, case by case ----
-  const TCAP = 256;
-  function truckSlot(k) { const r = Math.floor(k / 16), rem = k % 16, l = Math.floor(rem / 4), c = rem % 4; return { x: -4.37 + r * .54, y: 1.43 + l * .37, z: -.81 + c * .54 }; }
-  function makeDock(k, dz) {
-    const { XW0, XEND } = state;
-    const side = k === 0 ? -1 : 1, no = nn(k + 1);
-    const baseX = XW0 - .45 - 4.2;
-    const dock = { k, z: dz, next: 0, sliding: [], loaded: 0, baseX, wait: 0 };
-    state.docks.push(dock);
-    const dInfo = { title: `Doca ${no}`, type: 'Doca de expedição', desc: `Caminhão encostado sendo carregado pelo robô, caixa por caixa, com as caixas das estações de separação.`, status: () => `${dock.loaded} caixas carregadas · caminhão ${Math.round(dock.next / TCAP * 100)}% cheio`, view: () => flyTo(new THREE.Vector3(XW0 - 1, 1.5, dz), new THREE.Vector3(XW0 + 7, 7, dz + side * 9)) };
-    section(dInfo, () => {
+  // ---- dock frame on the shipping wall (door, seals, bumpers, sign) ----
+  function dockFrame(dz, no, info) {
+    const { XW0 } = state;
+    const door = section(info, () => {
       const frameM2 = mat('dockFrame', { color: 0x16181d, roughness: .6 });
       for (const ddz of [-1.75, 1.75]) staticG.add(mesh(new THREE.BoxGeometry(.3, 4.4, .25), frameM2, XW0, 2.2, dz + ddz));
       staticG.add(mesh(new THREE.BoxGeometry(.3, .4, 3.75), frameM2, XW0, 4.3, dz));
       staticG.add(mesh(new THREE.BoxGeometry(.7, .22, 3.9), mat('shelterTop', { color: 0xf1f5f9, roughness: .5 }), XW0 - .45, 4.45, dz));
       for (const ddz of [-1.82, 1.82]) staticG.add(mesh(new THREE.BoxGeometry(.6, 4.3, .14), frameM2, XW0 - .45, 2.2, dz + ddz));
-      const door = mesh(new THREE.BoxGeometry(.06, .7, 3.3), new THREE.MeshStandardMaterial({ map: doorPanelTex(), roughness: .5, metalness: .2 }), XW0 + .12, 4.0, dz); staticG.add(door);
-      // raised dock with leveler plate reaching into the trailer
       staticG.add(mesh(new THREE.BoxGeometry(1.4, 1.25, 3.2), mat('dockBlock', { color: 0x4b5563, roughness: .8 }), XW0 + .5, .625, dz));
       staticG.add(mesh(new THREE.BoxGeometry(.9, .06, 2.2), metal(), XW0 - .3, 1.25, dz, false));
       { const hl = hazardLine(XW0 + 1.18, dz - 1.6, XW0 + 1.18, dz + 1.6, .12); hl.position.y = 1.26; staticG.add(hl); }
       for (const ddz of [-1.35, 1.35]) staticG.add(mesh(new THREE.BoxGeometry(.18, .45, .3), mat('bumper', { color: 0x0b0c0f, roughness: .9 }), XW0 - .12, 1.0, dz + ddz));
-      const lightM = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.5 });
-      staticG.add(mesh(new THREE.BoxGeometry(.12, .22, .22), lightM, XW0 + .15, 3.2, dz + 1.9, false));
-      const doorTex = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#0f172a'; g.fillRect(0, 0, w, h); g.fillStyle = '#facc15'; g.font = '800 34px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`DOCA ${no}`, w / 2, h / 2 + 2); });
+      const doorTex = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#0f172a'; g.fillRect(0, 0, w, h); g.fillStyle = '#facc15'; g.font = '800 34px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`DOCA ${nn(no)}`, w / 2, h / 2 + 2); });
       const dsign = new THREE.Mesh(new THREE.PlaneGeometry(1.8, .45), glow(new THREE.MeshStandardMaterial({ map: doorTex, emissiveMap: doorTex, emissive: 0xffffff, side: THREE.DoubleSide }), .2, 1)); dsign.rotation.y = Math.PI / 2; dsign.position.set(XW0 + .2, 4.9, dz); staticG.add(dsign);
-      // telescopic conveyor tongue into the trailer
+      // roll-up door: scale.y 0.2 = open (rolled up), 1 = closed
+      const d = mesh(new THREE.BoxGeometry(.06, 1, 3.3), new THREE.MeshStandardMaterial({ map: doorPanelTex(), roughness: .5, metalness: .2 }), XW0 + .12, 0, dz, false); staticG.add(d);
+      return d;
+    });
+    const setDoor = k => { const h = 1.1 + (4.3 - 1.25 - 1.1) * k; door.scale.y = h; door.position.y = 4.35 - h / 2; };
+    return setDoor;
+  }
+  function makeDockFrame(dz, no) {
+    const info = { title: `Doca ${nn(no)}`, type: 'Doca de expedição', desc: 'Doca livre, com porta fechada, nivelador e para-choques. Recebe o próximo caminhão da rota.', status: () => 'Livre · porta fechada' };
+    const setDoor = dockFrame(dz, no, info); setDoor(1);
+  }
+
+  // ---- shipping docks: a truck parked and loaded case by case by a robot; when full it leaves and an empty one comes ----
+  const TCAP = 256;
+  function truckSlot(k) { const r = Math.floor(k / 16), rem = k % 16, l = Math.floor(rem / 4), c = rem % 4; return { x: -4.37 + r * .54, y: 1.43 + l * .37, z: -.81 + c * .54 }; }
+  function makeDock(k, dz, no) {
+    const { XW0, XEND } = state;
+    const side = k === 0 ? -1 : 1;
+    const baseX = XW0 - .45 - 4.2;
+    const dock = { k, no, z: dz, next: 0, sliding: [], loaded: 0, baseX, wait: 0, phase: 'docked', off: 0, v: 0, release: false, trucks: 0 };
+    state.docks.push(dock);
+    const phaseTxt = () => ({ docked: `Caminhão ${Math.round(dock.next / TCAP * 100)}% cheio`, leaving: 'Caminhão cheio saindo para a entrega', away: 'Esperando o próximo caminhão', arriving: 'Caminhão vazio encostando' })[dock.phase];
+    const dInfo = { title: `Doca ${nn(no)}`, type: 'Doca de expedição', desc: 'Caminhão encostado sendo carregado pelo robô, caixa por caixa, com as caixas das estações de separação. Quando enche, ele sai e encosta outro vazio.',
+      status: phaseTxt, metrics: () => [['Caixas no caminhão', dock.next], ['Capacidade', TCAP], ['Caminhões hoje', dock.trucks]],
+      view: () => flyTo(new THREE.Vector3(XW0 - 1, 1.5, dz), new THREE.Vector3(XW0 + 7, 7, dz + side * 9)),
+      actions: () => dock.phase === 'docked' && dock.next > 0 ? [{ id: 'dock-release', label: 'Liberar o caminhão agora', run: () => { dock.release = true; } }] : [] };
+    const setDoor = dockFrame(dz, no, dInfo); setDoor(0);
+    section(dInfo, () => {
       staticG.add(mesh(new THREE.BoxGeometry(1.3, .08, .7), mat('teleConv', { color: C.steel, roughness: .4, metalness: .4 }), XW0 - 1.3, 1.31, dz, false));
       for (const ddz of [-1.45, 1.45]) bBox(yellow(), XW0 - 3.2, .12, dz + ddz, 5.0, .14, .1, 0, null);
       stripes(XW0 + 2.4, dz + side * 2.3, 2.6, 1.0);
     });
-    const t = makeTruck(k ? 0x0f172a : 0x1e3a8a); t.position.set(baseX, 0, dz); staticG.add(tag(t, { ...dInfo, title: `Caminhão da doca ${no}`, type: 'Caminhão sendo carregado' }));
-    // cases already inside the trailer (instanced, one per slot)
+    const t = makeTruck(k ? 0x0f172a : 0x1e3a8a); t.position.set(baseX, 0, dz); staticG.add(tag(t, { ...dInfo, title: `Caminhão da doca ${nn(no)}`, type: 'Caminhão sendo carregado', follow: true }));
     const im = new THREE.InstancedMesh(caseGeo, cardboardMat(), TCAP); im.frustumCulled = false; im.castShadow = true;
     for (let i = 0; i < TCAP; i++) im.setMatrixAt(i, ZM);
-    im.boundingSphere = new THREE.Sphere(new THREE.Vector3(baseX, 2, dz), 7); staticG.add(tag(im, { ...dInfo, title: `Carga do caminhão ${no}` })); dock.im = im;
+    staticG.add(tag(im, { ...dInfo, title: `Carga do caminhão ${nn(no)}` })); dock.im = im;
     const setSlot = i => { const s = truckSlot(i); im.setMatrixAt(i, composeM(baseX + s.x, s.y, dz + s.z, 1, 1, 1)); im.instanceMatrix.needsUpdate = true; };
-    dock.next = 40 + Math.floor(Math.random() * 60); for (let i = 0; i < dock.next; i++) setSlot(i);
+    dock.next = 150 + Math.floor(Math.random() * 70) + k * 20; for (let i = 0; i < dock.next; i++) setSlot(i);
     // loading robot inside a fenced cell
     const rb = makeRobotArm(); rb.position.set(XW0 + 2.4, 0, dz + side * 1.3);
-    const rInfo = { title: `Robô de carga · doca ${no}`, type: 'Braço robótico', desc: 'Pega cada caixa que para no fim da esteira e coloca no caminhão. A caixa desliza até a posição dela dentro do baú.', status: () => `${rs.task} · ${dock.loaded} caixas carregadas`, follow: false };
+    const rkey = 'd' + k;
+    const rInfo = { title: `Robô de carga · doca ${nn(no)}`, type: 'Braço robótico', desc: 'Pega cada caixa que para no fim da esteira e coloca no caminhão. A caixa desliza até a posição dela dentro do baú.', status: () => halted(rkey) ? 'Parado' : `${rs.task} · ${dock.loaded} caixas carregadas`, machine: rkey, metrics: () => [['Caixas hoje', dock.loaded], ['Ciclo', '2,9 s'], ['Carga máx.', '50 kg']] };
     staticG.add(tag(rb, rInfo));
     fenceLine(XW0 + 1.25, dz + side * 2.6, XW0 + 3.6, dz + side * 2.6, rInfo); fenceLine(XW0 + 3.6, dz + side * 2.6, XW0 + 3.6, dz + side * .7, rInfo);
     { const gt = makeFenceGate(); gt.position.set(XW0 + 4.15, 0, dz + side * 2.6); staticG.add(tag(gt, { title: 'Portão da célula robótica', type: 'Segurança', desc: 'Portão com intertravamento: se abrir, o robô para na hora.', status: () => 'Fechado e travado' })); }
     const E = new THREE.Vector3(XEND, BELT_Y + CASE.h / 2 + .01, dz);
     const P0 = new THREE.Vector3(XW0 + .55, 1.43, dz);
     const rs = robotRun(rb, () => {
-      if (dock.next >= TCAP || dock.wait > 0) return null;
+      if (dock.phase !== 'docked' || dock.next >= TCAP || dock.wait > 0 || dock.release) return null;
       const f = arrivedAt(E); if (!f) return null;
       f.reserved = true;
       return { from: f.mesh.position.clone(), to: P0, period: 2.9, task: 'Carregando o caminhão', onPick: () => removeFlow(f), onPlace: () => {
@@ -1612,7 +2027,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
         const X = v => baseX + v;
         dock.sliding.push({ m, i, pts: [new THREE.Vector3(X(4.3), 1.43, dz), new THREE.Vector3(X(s.x + .6), 1.43, dz), new THREE.Vector3(X(s.x + .6), s.y, dz + s.z), new THREE.Vector3(X(s.x), s.y, dz + s.z)] });
       } };
-    }, { idleYaw: Math.atan2(E.x - rb.position.x, E.z - rb.position.z), key: 'd' + k, waitTask: () => dock.next >= TCAP ? 'Caminhão cheio' : 'Aguardando caixa na esteira' });
+    }, { idleYaw: Math.atan2(E.x - rb.position.x, E.z - rb.position.z), key: rkey, waitTask: () => dock.phase !== 'docked' ? 'Esperando o próximo caminhão' : dock.next >= TCAP ? 'Caminhão cheio' : 'Aguardando caixa na esteira' });
     state.anim.push((tt, dt) => {
       for (let j = dock.sliding.length - 1; j >= 0; j--) {
         const s = dock.sliding[j], tgt = s.pts[0];
@@ -1620,15 +2035,371 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
         if (d <= sp) { s.m.position.copy(tgt); s.pts.shift(); if (!s.pts.length) { setSlot(s.i); s.m.removeFromParent(); dock.sliding.splice(j, 1); dock.loaded++; state.shipped++; } }
         else s.m.position.addScaledVector(tmpV.subVectors(tgt, s.m.position).normalize(), sp);
       }
-      if (dock.next >= TCAP && !dock.sliding.length) {
-        dock.wait += dt;
-        if (dock.wait > 6) { for (let i = 0; i < TCAP; i++) im.setMatrixAt(i, ZM); im.instanceMatrix.needsUpdate = true; dock.next = 0; dock.wait = 0; }
+      if (dock.phase === 'docked') {
+        if ((dock.next >= TCAP || dock.release) && !dock.sliding.length && rs.phase === 'idle') {
+          dock.wait += dt;
+          if (dock.wait > 3) { dock.phase = 'leaving'; dock.wait = 0; dock.release = false; dock.trucks++; logEvent('saida', `Caminhão da doca ${nn(no)} saiu para entrega com ${dock.next} caixas`); }
+        }
+      } else if (dock.phase === 'leaving') {
+        if (axisStep(dock, 'off', 'v', -34, 3.2, .7, dt)) { dock.phase = 'away'; dock.wait = 0; for (let i = 0; i < TCAP; i++) im.setMatrixAt(i, ZM); im.instanceMatrix.needsUpdate = true; dock.next = 0; }
+        setDoor(Math.min(1, -dock.off / 8));
+      } else if (dock.phase === 'away') {
+        dock.wait += dt; if (dock.wait > 10) { dock.phase = 'arriving'; dock.wait = 0; }
+      } else if (dock.phase === 'arriving') {
+        if (axisStep(dock, 'off', 'v', 0, 3.2, .7, dt)) { dock.phase = 'docked'; dock.wait = 0; logEvent('info', `Caminhão vazio encostou na doca ${nn(no)}`); }
+        setDoor(Math.min(1, -dock.off / 8));
       }
+      t.position.x = baseX + dock.off; im.position.x = dock.off;
     });
     return dock;
   }
 
-  // ---- pallet movers: forklifts, pallet jacks and AGVs, each one inside its own area ----
+  // ---- receiving docks on the left wall: trucks with 12 pallets on a moving floor ----
+  const RROW = 1.3, RCAP = 6;
+  function makeRecvDock(i, x, active) {
+    const { ZW } = state, no = i + 1;
+    const rv = { i, x, active, phase: active ? 'unload' : 'none', cols: [[], []], off: 0, v: 0, wait: 0, loadT: 0, empties: 0, trucks: 0, unloaded: 0 };
+    const info = { title: `Doca de recebimento ${nn(no)}`, type: 'Doca de recebimento', desc: active ? 'O caminhão chega com 12 paletes. O piso móvel do baú empurra cada palete até a porta e a empilhadeira 01 tira um por vez e coloca na esteira de entrada.' : 'Doca livre, porta fechada. Recebe o próximo caminhão de fornecedor.',
+      status: () => !active ? 'Livre · porta fechada' : ({ unload: `Descarregando · ${rv.cols[0].length + rv.cols[1].length} paletes no caminhão`, load: `Carregando paletes vazios (${rv.empties})`, leaving: 'Caminhão saindo', away: 'Esperando o próximo caminhão', arriving: 'Caminhão chegando com 12 paletes' })[rv.phase],
+      metrics: () => active ? [['Paletes no caminhão', rv.cols[0].length + rv.cols[1].length], ['Descarregados hoje', rv.unloaded], ['Caminhões hoje', rv.trucks]] : null,
+      view: () => flyTo(new THREE.Vector3(x, 1.2, ZW - 1), new THREE.Vector3(x - 7, 7.5, ZW - 10)) };
+    let door;
+    section(info, () => {
+      const frameM2 = mat('dockFrame', { color: 0x16181d, roughness: .6 });
+      for (const dx of [-1.75, 1.75]) staticG.add(mesh(new THREE.BoxGeometry(.25, 4.4, .3), frameM2, x + dx, 2.2, ZW));
+      staticG.add(mesh(new THREE.BoxGeometry(3.75, .4, .3), frameM2, x, 4.3, ZW));
+      staticG.add(mesh(new THREE.BoxGeometry(3.9, .22, .7), mat('shelterTop', { color: 0xf1f5f9, roughness: .5 }), x, 4.45, ZW + .45));
+      for (const dx of [-1.82, 1.82]) staticG.add(mesh(new THREE.BoxGeometry(.14, 4.3, .6), frameM2, x + dx, 2.2, ZW + .45));
+      for (const dx of [-1.35, 1.35]) staticG.add(mesh(new THREE.BoxGeometry(.3, .45, .18), mat('bumper', { color: 0x0b0c0f, roughness: .9 }), x + dx, 1.0, ZW + .12));
+      const lightM = new THREE.MeshStandardMaterial({ color: active ? 0x22c55e : 0xef4444, emissive: active ? 0x22c55e : 0xef4444, emissiveIntensity: 1.5 });
+      staticG.add(mesh(new THREE.BoxGeometry(.22, .22, .12), lightM, x + 1.9, 3.2, ZW - .15, false));
+      const doorTex = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#0f172a'; g.fillRect(0, 0, w, h); g.fillStyle = '#facc15'; g.font = '800 30px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`RECEB. ${nn(no)}`, w / 2, h / 2 + 2); });
+      const dsign = new THREE.Mesh(new THREE.PlaneGeometry(1.8, .45), glow(new THREE.MeshStandardMaterial({ map: doorTex, emissiveMap: doorTex, emissive: 0xffffff, side: THREE.DoubleSide }), .2, 1)); dsign.rotation.y = Math.PI; dsign.position.set(x, 4.9, ZW - .2); staticG.add(dsign);
+      door = mesh(new THREE.BoxGeometry(3.3, 1, .06), new THREE.MeshStandardMaterial({ map: doorPanelTex(), roughness: .5, metalness: .2 }), x, 0, ZW - .12, false); staticG.add(door);
+      stripes(x, ZW - 2.2, 3.2, 1.4);
+    });
+    const setDoor = k => { const h = .9 + (4.3 - .9) * k; door.scale.y = h; door.position.y = 4.35 - h / 2; };
+    setDoor(active ? 0 : 1);
+    state.recv.push(rv);
+    if (!active) return rv;
+    // truck backed onto the wall (rear at the door)
+    const t = makeTruck(i ? 0x14532d : 0x7c2d12); t.rotation.y = Math.PI / 2; const TZ = ZW + 4.65; t.position.set(x, 0, TZ); staticG.add(tag(t, { ...info, title: `Caminhão do recebimento ${nn(no)}`, type: 'Caminhão de fornecedor', follow: true }));
+    const rowZ = r => ZW + 1.05 + r * RROW, colX = c => x + (c ? .6 : -.6);
+    rv.spots = [0, 1].map(c => ({ p: new THREE.Vector3(colX(c), 0, rowZ(0)), n: new THREE.Vector3(0, 0, 1), y: 1.25, lane: new THREE.Vector3(colX(c), 0, ZW - 4.2), obj: null, res: false, label: `caminhão ${nn(no)}` }));
+    const fill = n => {
+      rv.cols = [[], []];
+      for (let k = 0; k < n; k++) {
+        const c = k % 2, r = Math.floor(k / 2), q = 24 + Math.floor(Math.random() * 30);
+        const g = rackPallet(q, null); g.position.set(colX(c), 1.25, rowZ(r)); staticG.add(g); rv.cols[c].push(g);
+      }
+    };
+    fill(active === true ? (i === 0 ? 7 : 12) : 0);
+    // the moving floor: every pallet of a column slides to its row
+    const target = (c, idx) => rv.phase === 'load' ? rowZ(idx + 1) : rowZ(idx);
+    rv.busy = c => rv.cols[c].some((g, idx) => Math.abs(g.position.z - target(c, idx)) > .01);
+    // spot.picking = the forklift has a job on this column (set when the job is chosen)
+    const sync = () => { for (const c of [0, 1]) { const s = rv.spots[c]; if (s.picking) continue; const busy = rv.busy(c); s.res = busy; s.obj = !busy && rv.phase === 'unload' ? rv.cols[c][0] || null : null; } };
+    rv.take = c => { rv.cols[c].shift(); rv.spots[c].picking = false; rv.spots[c].res = true; rv.unloaded++; };
+    rv.put = (c, g) => { rv.cols[c].unshift(g); rv.spots[c].obj = null; rv.spots[c].picking = false; rv.spots[c].res = true; rv.empties++; };
+    state.anim.push((tt, dt) => {
+      if (rv.phase === 'unload' || rv.phase === 'load') {
+        for (const c of [0, 1]) rv.cols[c].forEach((g, idx) => { linStep(g.position, 'z', target(c, idx), .9, dt); });
+        if (rv.phase === 'unload' && !rv.cols[0].length && !rv.cols[1].length && !rv.spots.some(s => s.picking)) { rv.phase = 'load'; rv.loadT = 0; rv.empties = 0; }
+        if (rv.phase === 'load') {
+          rv.loadT += dt;
+          const full = rv.cols.every(cl => cl.length >= 5);
+          if (!rv.spots.some(s => s.picking) && !rv.busy(0) && !rv.busy(1) && (full || rv.empties >= 4 || rv.loadT > 50)) {
+            rv.phase = 'leaving'; rv.trucks++;
+            for (const cl of rv.cols) for (const g of cl) { t.attach(g); state.dynPick.delete(g); }
+            logEvent('info', `Caminhão do recebimento ${nn(no)} saiu${rv.empties ? ` levando ${rv.empties} pilhas de paletes vazios` : ''}`);
+          }
+        }
+        sync();
+      } else if (rv.phase === 'leaving') {
+        if (axisStep(rv, 'off', 'v', 34, 3.2, .7, dt)) { rv.phase = 'away'; rv.wait = 0; for (const cl of rv.cols) for (const g of cl) g.removeFromParent(); rv.cols = [[], []]; }
+        setDoor(Math.min(1, rv.off / 8));
+      } else if (rv.phase === 'away') {
+        rv.wait += dt;
+        if (rv.wait > 12) {
+          rv.phase = 'arriving';
+          fill(12); for (const cl of rv.cols) for (const g of cl) { g.position.z += rv.off; t.attach(g); }
+        }
+      } else if (rv.phase === 'arriving') {
+        if (axisStep(rv, 'off', 'v', 0, 3.2, .7, dt)) {
+          rv.phase = 'unload';
+          for (const cl of rv.cols) for (const g of cl) { staticG.attach(g); state.dynPick.add(g); }
+          logEvent('entrada', `Caminhão de fornecedor encostou no recebimento ${nn(no)} com 12 paletes`);
+        }
+        setDoor(Math.min(1, rv.off / 8));
+      }
+      t.position.z = TZ + rv.off;
+    });
+    return rv;
+  }
+  // ---------- pallets on the pallet conveyors: keep distance, wait at merges, stop at the end ----------
+  const PSP = 1.35, PSPEED = .45;
+  function pflowStart(obj, path, kind) {
+    if (obj.parent !== staticG) staticG.attach(obj);
+    obj.position.set(path[0].x, STY, path[0].z);
+    const f = { mesh: obj, pts: path.map(v => new THREE.Vector3(v.x, STY, v.z)), keys: path.map(v => v.key || null), i: 1, done: false, reserved: false, lockKey: null, kind };
+    state.pflows.push(f); return f;
+  }
+  // put a pallet somewhere along a path (used to start with pallets already moving)
+  function pflowAt(obj, path, kind, dist) {
+    const f = pflowStart(obj, path, kind);
+    let left = dist;
+    for (let i = 1; i < f.pts.length; i++) {
+      const a = f.pts[i - 1], b = f.pts[i], len = a.distanceTo(b);
+      if (left <= len) { obj.position.lerpVectors(a, b, left / Math.max(len, 1e-6)); f.i = i; return f; }
+      left -= len;
+    }
+    obj.position.copy(f.pts[f.pts.length - 1]); f.i = f.pts.length; f.done = true; return f;
+  }
+  function removeP(f) {
+    const i = state.pflows.indexOf(f); if (i >= 0) state.pflows.splice(i, 1);
+    for (const k in state.plocks) if (state.plocks[k] === f) delete state.plocks[k];
+  }
+  function arrivedP(x, z) { return state.pflows.find(f => f.done && !f.reserved && Math.hypot(f.mesh.position.x - x, f.mesh.position.z - z) < .4); }
+  function startFreeP(x, z) { return !state.pflows.some(f => Math.hypot(f.mesh.position.x - x, f.mesh.position.z - z) < PSP + .1); }
+  function updatePFlows(dt) {
+    if (halted('pallets')) return;
+    const F = state.pflows, v = PSPEED * dt, L = state.plocks, S = PSP;
+    for (const f of F) {
+      if (f.done) continue;
+      const m = f.mesh, tgt = f.pts[f.i];
+      if (!tgt) { f.done = true; continue; }
+      if (f.lockKey && f.i > f.lockIdx && Math.hypot(m.position.x - f.lockNode.x, m.position.z - f.lockNode.z) > S + .02) { if (L[f.lockKey] === f) delete L[f.lockKey]; f.lockKey = null; }
+      const dx0 = tgt.x - m.position.x, dz0 = tgt.z - m.position.z, d = Math.hypot(dx0, dz0);
+      const dx = d > 1e-5 ? dx0 / d : 0, dz = d > 1e-5 ? dz0 / d : 0;
+      const key = f.keys[f.i];
+      if (key && f.lockKey !== key && d < S + .5) {
+        if (L[key] && L[key] !== f) continue;
+        if (f.lockKey && L[f.lockKey] === f) delete L[f.lockKey];
+        L[key] = f; f.lockKey = key; f.lockIdx = f.i; f.lockNode = tgt;
+      }
+      const step = Math.min(v, d), nx = m.position.x + dx * step, nz = m.position.z + dz * step;
+      let blocked = false;
+      for (const g of F) {
+        if (g === f) continue;
+        const gx = g.mesh.position.x, gz = g.mesh.position.z;
+        if ((gx - m.position.x) * dx + (gz - m.position.z) * dz <= 0) continue;
+        const ex = gx - nx, ez = gz - nz;
+        if (ex * ex + ez * ez < S * S) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      if (d <= v) { m.position.x = tgt.x; m.position.z = tgt.z; f.i++; if (!f.pts[f.i]) f.done = true; }
+      else { m.position.x = nx; m.position.z = nz; }
+    }
+  }
+
+  // ---------- models: RGV (rail-guided vehicle) and empty-pallet stacker ----------
+  function makeRGV() {
+    const g = new THREE.Group();
+    const white = mat('craneWhite', { color: C.white, roughness: .4, metalness: .25 });
+    const base = mat('craneBase', { color: 0x3a4048, roughness: .5, metalness: .4 });
+    const blue = mat('craneBlue', { color: C.blue, roughness: .4, metalness: .2 });
+    g.add(mesh(new THREE.BoxGeometry(1.5, .3, 1.7), base, 0, .2, 0));
+    g.add(mesh(new THREE.BoxGeometry(1.46, .12, 1.66), white, 0, .41, 0));
+    for (const z of [-.86, .86]) g.add(mesh(new THREE.BoxGeometry(1.5, .1, .04), blue, 0, .32, z, false));
+    for (const x of [-.45, .45]) for (const z of [-.6, .6]) { const w = mesh(new THREE.CylinderGeometry(.11, .11, .08, 14), rubber(), x, .11, z); w.rotation.z = Math.PI / 2; g.add(w); }
+    // roller deck: rollers turn along x (pallets go in and out sideways)
+    const rm = mat('rgvRoll', { color: 0xc9d0d8, metalness: .6, roughness: .3 });
+    for (let i = 0; i < 9; i++) { const r = mesh(new THREE.CylinderGeometry(.035, .035, 1.2, 10), rm, -.62 + i * .155, .52, 0, false); r.rotation.x = Math.PI / 2; g.add(r); }
+    for (const z of [-.68, .68]) g.add(mesh(new THREE.BoxGeometry(1.46, .1, .05), white, 0, .5, z, false));
+    // control box, beacon, scanners and bumpers
+    g.add(mesh(new THREE.BoxGeometry(.5, .5, .3), white, 0, .7, -.95));
+    g.add(mesh(new THREE.BoxGeometry(.32, .16, .02), mat('rgvScreen', { color: 0x0b1220, emissive: 0x2563eb, emissiveIntensity: .8 }), 0, .82, -1.11, false));
+    const beacon = mesh(new THREE.CylinderGeometry(.06, .06, .14, 12), new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7a00, emissiveIntensity: 1.5 }), .18, 1.02, -.95, false); g.add(beacon);
+    for (const z of [-1.12, .9]) g.add(mesh(new THREE.BoxGeometry(1.2, .12, .08), mat('bumperY', { color: C.safety, roughness: .6 }), 0, .2, z, false));
+    for (const z of [-1.0, .92]) g.add(mesh(new THREE.CylinderGeometry(.05, .05, .07, 12), mat('agvBlack', { color: 0x16181d, roughness: .55, metalness: .3 }), .55, .36, z, false));
+    g.userData.parts = { beacon };
+    return g;
+  }
+  function makeStackerModel() {
+    const g = new THREE.Group();
+    const blue = mat('craneBlue', { color: C.blue, roughness: .4, metalness: .2 });
+    const white = mat('craneWhite', { color: C.white, roughness: .4, metalness: .25 });
+    for (const x of [-.82, .82]) for (const z of [-.82, .82]) g.add(mesh(new THREE.BoxGeometry(.14, 2.7, .14), blue, x, 1.35, z));
+    for (const x of [-.82, .82]) g.add(mesh(new THREE.BoxGeometry(.16, .16, 1.8), blue, x, 2.7, 0));
+    for (const z of [-.82, .82]) g.add(mesh(new THREE.BoxGeometry(1.8, .16, .16), blue, 0, 2.7, z));
+    g.add(mesh(new THREE.BoxGeometry(.5, .6, .3), white, .5, 2.2, -.95));
+    const rm = mat('rgvRoll', { color: 0xc9d0d8, metalness: .6, roughness: .3 });
+    for (let i = 0; i < 8; i++) { const r = mesh(new THREE.CylinderGeometry(.035, .035, 1.3, 10), rm, -.55 + i * .157, STY - .04, 0, false); r.rotation.x = Math.PI / 2; g.add(r); }
+    for (const z of [-.68, .68]) g.add(mesh(new THREE.BoxGeometry(1.5, .12, .06), white, 0, STY - .08, z));
+    const arms = new THREE.Group(); g.add(arms);
+    for (const z of [-.6, .6]) arms.add(mesh(new THREE.BoxGeometry(1.0, .1, .08), mat('jackFork', { color: 0x6b7280, metalness: .5, roughness: .4 }), 0, 0, z));
+    const lamp = mesh(new THREE.CylinderGeometry(.06, .06, .14, 12), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.4 }), .8, 2.85, .8, false); g.add(lamp);
+    g.userData.parts = { arms, lamp };
+    return g;
+  }
+  function makeLiftTable() {
+    const g = new THREE.Group();
+    const dark = mat('jackDark', { color: 0x2b3038, roughness: .6 });
+    g.add(mesh(new THREE.BoxGeometry(1.3, .06, 1.3), dark, 0, .03, 0));
+    const plate = mesh(new THREE.BoxGeometry(1.25, .05, 1.25), mat('liftPlate', { color: C.safety, roughness: .5 }), 0, 0, 0); g.add(plate);
+    const legs = [];
+    for (const x of [-.5, .5]) for (const s of [-1, 1]) { const l = mesh(new THREE.BoxGeometry(.05, .05, 1.2), dark, x, 0, 0, false); g.add(l); legs.push({ l, s }); }
+    g.userData.set = y => { plate.position.y = y - .025; const h = Math.max(.06, y - .06); for (const { l, s } of legs) { l.position.y = .06 + h / 2; l.rotation.x = s * Math.atan2(h, 1.1); l.scale.z = Math.hypot(h, 1.1) / 1.2; } };
+    return g;
+  }
+
+  // ---------- pallet loop: infeeds -> main line -> RGV -> back stubs; empties -> stacker ----------
+  function buildPalletLoop() {
+    const { L, ZW, ZT, ZML, XBL, ZRL, XSTK, RX, ZIN, ZOUT } = state;
+    state.plocks = {};
+    const pTex = state.rollTex.clone(); pTex.needsUpdate = true;
+    const pRoll = new THREE.MeshStandardMaterial({ map: pTex, roughness: .3, metalness: .55 });
+    frameAnim.push(raw => { if (!halted('pallets')) pTex.offset.x += Math.min(.12, PSPEED * raw * state.speed / (2 * Math.PI * .036)); });
+    const IFZ = ZW - 8.6, IFX = state.RECVX.map(x => x + 1.6);
+    Object.assign(state, { IFX, IFZ });
+    const nIn = () => state.pflows.filter(f => f.kind === 'in').length, nOut = () => state.pflows.filter(f => f.kind === 'empty').length;
+    const inInfo = k => ({ title: `Esteira de entrada ${nn(k + 1)}`, type: 'Esteira de paletes (entrada)', desc: 'A empilhadeira do recebimento coloca aqui os paletes que chegaram dos fornecedores. Eles seguem sozinhos até o RGV, que leva cada um para o corredor certo.', status: () => halted('pallets') ? 'Parada' : `${nIn()} paletes cheios andando`, machine: 'pallets' });
+    const mainInfo = { title: 'Esteira principal de paletes', type: 'Esteira de paletes', desc: 'Junta os paletes das esteiras de entrada e leva até o RGV atrás dos corredores. Nos cruzamentos um palete espera o outro passar.', status: () => halted('pallets') ? 'Parada' : `${nIn()} paletes cheios andando`, metrics: () => [['Paletes cheios', nIn()], ['Paletes vazios', nOut()], ['Velocidade', '0,45 m/s']], machine: 'pallets' };
+    const emptyInfo = { title: 'Volta dos paletes vazios', type: 'Esteira de paletes', desc: 'Leva os paletes vazios que saem dos corredores até o empilhador, que monta pilhas de 8 para voltar ao fornecedor.', status: () => halted('pallets') ? 'Parada' : `${nOut()} paletes vazios voltando`, metrics: () => [['Paletes vazios', nOut()], ['Velocidade', '0,45 m/s']], machine: 'pallets' };
+    const corner = (x, z, info) => {
+      bBox(mat('convBed', { color: 0x30353d, roughness: .8 }), x, STY - .08, z, 1.3, .08, 1.3, 0, info);
+      bCyl(mat('turnPlate', { color: 0x9aa3ae, metalness: .5, roughness: .35 }), x, STY - .03, z, .6, .04, info, { shadow: false });
+      for (const dx of [-.55, .55]) for (const dz of [-.55, .55]) bBox(mat('convFrame', { color: C.steel, roughness: .45, metalness: .35 }), x + dx, (STY - .1) / 2, z + dz, .06, STY - .1, .06, 0, info);
+    };
+    IFX.forEach((x, k) => conveyor(x, IFZ + .75, x, ZML + .66, { info: inInfo(k), wide: true, rollMat: pRoll }));
+    conveyor(IFX[0] - .66, ZML, XBL - .66, ZML, { info: mainInfo, wide: true, rollMat: pRoll });
+    corner(XBL, ZML, mainInfo);
+    conveyor(XBL, ZML - .66, XBL, ZIN + .66, { info: mainInfo, wide: true, rollMat: pRoll });
+    corner(XBL, ZIN, mainInfo);
+    conveyor(XBL - .66, ZIN, RX + .78, ZIN, { info: mainInfo, wide: true, rollMat: pRoll });
+    conveyor(RX + .78, ZOUT, XBL - .66, ZOUT, { info: emptyInfo, wide: true, rollMat: pRoll });
+    corner(XBL, ZOUT, emptyInfo);
+    conveyor(XBL, ZOUT - .66, XBL, ZRL + .66, { info: emptyInfo, wide: true, rollMat: pRoll });
+    corner(XBL, ZRL, emptyInfo);
+    conveyor(XBL - .66, ZRL, XSTK + .8, ZRL, { info: emptyInfo, wide: true, rollMat: pRoll });
+    state.inPath = k => [{ x: IFX[k], z: IFZ }, { x: IFX[k], z: ZML, key: k ? 'i' + k : null }, ...IFX.slice(k + 1).map((x, j) => ({ x, z: ZML, key: 'i' + (k + 1 + j) })), { x: XBL, z: ZML }, { x: XBL, z: ZIN }, { x: RX + 1.3, z: ZIN }];
+    state.emptyPath = [{ x: RX + 1.3, z: ZOUT }, { x: XBL, z: ZOUT }, { x: XBL, z: ZRL }, { x: XSTK, z: ZRL }];
+    // pallets already moving when the page opens
+    const inLen = (() => { const p = state.inPath(0); let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return s; })();
+    for (const d of [14, 31, 52, 70, 96, inLen - 12]) { pflowAt(rackPallet(24 + Math.floor(Math.random() * 30)), state.inPath(0), 'in', d); state.inTransit++; }
+    for (const d of [6, 30, 63]) pflowAt(rackPallet(0), state.emptyPath, 'empty', d);
+    // conveyor floor labels and lines
+    state.label('ESTEIRA DE PALETES', (IFX[3] + XBL) / 2, ZML + 1.6, 16, .9, '#cbd5e1', 0, 120);
+
+    // ---- RGV on its rail behind the racks ----
+    const zs = state.stubs.map(s => s.z), z0 = Math.min(...zs, ZOUT) - 2.2, z1 = Math.max(...zs, ZIN) + 2.2;
+    const railM = mat('craneRail', { color: 0x3a4048, roughness: .5, metalness: .4 });
+    const rgvInfo = { title: 'RGV · carro sobre trilho', type: 'Veículo guiado sobre trilho', desc: 'Anda no trilho atrás dos corredores. Leva cada palete cheio que chega da esteira até o fundo do corredor certo e traz os paletes vazios para a esteira de volta.', machine: 'rgv', follow: true };
+    for (const dx of [-.45, .45]) bBox(railM, RX + dx, .04, (z0 + z1) / 2, .1, .08, z1 - z0, 0, rgvInfo);
+    for (let z = z0; z <= z1; z += 1.2) bBox(railM, RX, .015, z, 1.2, .03, .14, 0, rgvInfo, { shadow: false });
+    for (const z of [z0, z1]) bBox(yellow(), RX, .25, z, 1.3, .5, .2, 0, rgvInfo);
+    state.paint(RX - 1.05, z0, RX - 1.05, z1, state.lineMat, .08); state.paint(RX + 1.05, z0, RX + 1.05, z1, state.lineMat, .08);
+    const rgvM = makeRGV(); rgvM.position.set(RX, 0, ZIN); staticG.add(rgvM);
+    const rg = { z: ZIN, vz: 0, q: [], load: null, task: 'Iniciando', trips: 0 };
+    state.rgv = rg;
+    tag(rgvM, { ...rgvInfo, status: () => halted('rgv') ? 'Parado' : rg.task, metrics: () => [['Posição', `${fmt1(rg.z)} m`], ['Velocidade', `${fmt1(Math.abs(rg.vz))} m/s`], ['Viagens', rg.trips], ['Carregando', rg.load ? (rg.load.userData.qty ? 'Palete cheio' : 'Palete vazio') : 'Nada']] });
+    const planRGV = () => {
+      const outs = state.stubs.filter(s => s.state === 'outReady').sort((p, q) => Math.abs(p.z - rg.z) - Math.abs(q.z - rg.z));
+      // alterna: depois de um vazio, se tem palete cheio esperando e corredor livre, leva o cheio primeiro
+      const fullWaiting = arrivedP(RX + 1.3, ZIN) && state.stubs.some(s => s.state === 'free' && aisleFree(s.a) > 0);
+      if (outs.length && !(rg.lastEmpty && fullWaiting)) {
+        rg.lastEmpty = true;
+        const sb = outs[0]; sb.state = 'taking';
+        rg.q.push(
+          { z: sb.z, task: `Indo buscar o palete vazio do corredor ${nn(sb.a.no)}` },
+          { fn: () => { rg.load = sb.load; sb.load = null; } },
+          { slide: RX, task: 'Puxando o palete vazio' },
+          { fn: () => { sb.state = 'free'; } },
+          { z: ZOUT, task: 'Levando o palete vazio para a esteira de volta' },
+          { until: () => startFreeP(RX + 1.3, ZOUT), task: 'Esperando a esteira de volta liberar' },
+          { slide: RX + 1.3, task: 'Empurrando o palete para a esteira' },
+          { fn: () => { pflowStart(rg.load, state.emptyPath, 'empty'); rg.load = null; rg.trips++; } },
+        );
+        return;
+      }
+      const f = arrivedP(RX + 1.3, ZIN);
+      if (f) {
+        const cands = state.stubs.filter(s => s.state === 'free' && aisleFree(s.a) > 0);
+        if (cands.length) {
+          const sb = cands[Math.floor(Math.random() * cands.length)]; sb.state = 'reserved'; f.reserved = true; rg.lastEmpty = false;
+          rg.q.push(
+            { z: ZIN, task: 'Indo pegar o palete que chegou' },
+            { fn: () => { removeP(f); rg.load = f.mesh; } },
+            { slide: RX, task: 'Puxando o palete cheio' },
+            { z: sb.z, task: `Levando o palete para o corredor ${nn(sb.a.no)}` },
+            { fn: () => { sb.receiveIn(rg.load); rg.load = null; rg.trips++; } },
+            { wait: .8, task: 'Entregando no fundo do corredor' },
+          );
+          return;
+        }
+      }
+      rg.q.push({ wait: .5, task: 'Aguardando palete' });
+    };
+    state.anim.push((t, dt) => {
+      if (halted('rgv')) { rg.vz = 0; return; }
+      if (!rg.q.length) planRGV();
+      const s = rg.q[0]; if (!s) return;
+      if (s.task) rg.task = s.task;
+      let done = false;
+      if (s.z !== undefined) done = axisStep(rg, 'z', 'vz', s.z, 3.2, 1.3, dt);
+      else if (s.slide !== undefined) done = linStep(rg.load.position, 'x', s.slide, .65, dt);
+      else if (s.until) done = s.until();
+      else if (s.wait !== undefined) { s.t = (s.t || 0) + dt; done = s.t >= s.wait; }
+      else if (s.fn) { s.fn(); done = true; }
+      rgvM.position.z = rg.z; if (rg.load) rg.load.position.z = rg.z;
+      rgvM.userData.parts.beacon.material.emissiveIntensity = Math.abs(rg.vz) > .05 && (t * 4 % 1) < .5 ? 2.2 : .5;
+      if (done) rg.q.shift();
+    });
+
+    // ---- empty-pallet stacker at the end of the return line, lift table for the pallet jack ----
+    const skM = makeStackerModel(); skM.position.set(XSTK, 0, ZRL); staticG.add(skM);
+    const lift = makeLiftTable(); lift.position.set(XSTK, 0, ZRL - 2.6); staticG.add(lift);
+    conveyor(XSTK, ZRL - .75, XSTK, ZRL - 1.95, { info: emptyInfo, wide: true, arrows: false, rollMat: pRoll });
+    const sk = { n: 0, phase: 'wait', y: STY + .14, stack: null, ly: STY, lphase: 'top', z: ZRL, made: 0 };
+    const pk = { p: new THREE.Vector3(XSTK, 0, ZRL - 2.6), n: new THREE.Vector3(0, 0, 1), y: .1, lane: new THREE.Vector3(XSTK, 0, ZRL - 6.5), obj: null, res: false, label: 'mesa do empilhador' };
+    state.stackPick = pk; state.stackN = () => sk.n;
+    const skInfo = { title: 'Empilhador de paletes vazios', type: 'Empilhador automático', desc: 'Cada palete vazio que chega entra por baixo da pilha. Com 8 paletes, a pilha desce na mesa elevatória para a paleteira levar ao recebimento.', status: () => halted('stacker') ? 'Parado' : sk.phase === 'push' ? 'Soltando a pilha na mesa' : `Pilha com ${sk.n} de 8 paletes`, metrics: () => [['Pilha atual', `${sk.n}/8`], ['Pilhas hoje', sk.made]], machine: 'stacker' };
+    tag(skM, skInfo); tag(lift, { title: 'Mesa elevatória', type: 'Mesa pantográfica', desc: 'Desce a pilha de paletes vazios até o chão para a paleteira pegar.', status: () => pk.obj ? 'Pilha esperando a paleteira' : 'Livre' });
+    state.paint(XSTK - 1.1, ZRL - 3.4, XSTK + 1.1, ZRL - 3.4, state.lineMat, .08);
+    const stackInfo = { title: 'Pilha de paletes vazios', type: 'Paletes vazios', desc: '8 paletes de madeira vazios, prontos para voltar ao fornecedor no caminhão do recebimento.' };
+    const newStack = n => { const g = new THREE.Group(); g.userData.info = stackInfo; state.dynPick.add(g); for (let i = 0; i < n; i++) { const p = new THREE.Mesh(state.palGeo, state.palMat); p.position.y = .06 + i * .12; p.castShadow = true; g.add(p); } g.userData.n = n; return g; };
+    sk.stack = newStack(3); sk.n = 3; sk.stack.position.set(XSTK, sk.y, ZRL); staticG.add(sk.stack);
+    // one finished stack already waiting on the lift table
+    { const s0 = newStack(8); s0.position.set(XSTK, .1, ZRL - 2.6); staticG.add(s0); pk.obj = s0; sk.ly = .1; sk.lphase = 'occupied'; }
+    lift.userData.set(sk.ly);
+    state.anim.push((t, dt) => {
+      if (halted('stacker')) return;
+      const S = sk;
+      if (S.phase === 'wait') {
+        if (S.n < 8) { const f = arrivedP(XSTK, ZRL); if (f) { f.reserved = true; S.f = f; S.phase = 'lower'; } }
+        else if (S.lphase === 'top') S.phase = 'settle';
+      } else if (S.phase === 'lower') {
+        if (linStep(S, 'y', STY + .12, .3, dt)) {
+          removeP(S.f); dropPallet(S.f.mesh);
+          for (const ch of S.stack.children) ch.position.y += .12;
+          const p = new THREE.Mesh(state.palGeo, state.palMat); p.position.y = .06; p.castShadow = true; S.stack.add(p);
+          S.y = STY; S.n++; S.f = null; S.phase = 'raise';
+        }
+      } else if (S.phase === 'raise') {
+        if (linStep(S, 'y', STY + .14, .3, dt)) S.phase = 'wait';
+      } else if (S.phase === 'settle') {
+        if (linStep(S, 'y', STY, .3, dt)) S.phase = 'push';
+      } else if (S.phase === 'push') {
+        if (linStep(S, 'z', ZRL - 2.6, .45, dt)) {
+          S.made++; S.phase = 'drop'; S.lphase = 'down';
+        }
+      } else if (S.phase === 'drop') {
+        if (linStep(S, 'ly', .1, .25, dt)) {
+          pk.obj = S.stack; S.stack.position.y = .1;
+          S.stack = newStack(0); S.n = 0; S.y = STY + .14; S.z = ZRL; staticG.add(S.stack);
+          S.lphase = 'occupied'; S.phase = 'wait';
+          logEvent('vazios', 'Empilhador fechou uma pilha de 8 paletes vazios');
+        } else S.stack.position.y = S.ly;
+        lift.userData.set(S.ly);
+      }
+      if (S.lphase === 'occupied' && !pk.obj && !pk.res) S.lphase = 'up';
+      if (S.lphase === 'up') { if (linStep(S, 'ly', STY, .25, dt)) S.lphase = 'top'; lift.userData.set(S.ly); }
+      if (S.phase !== 'drop') S.stack.position.set(XSTK, S.y, S.z);
+      skM.userData.parts.arms.position.y = (S.phase === 'drop' ? STY : S.y) + .2;
+    });
+  }
+
+  // ---------- pallet movers: forklifts, pallet jacks and AGVs ----------
   const angD = (a, b) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return d; };
   let stackGeo, palFloorGeo;
   function floorPallet() {
@@ -1646,145 +2417,225 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     for (let i = 0; i < n; i++) { const c = new THREE.Mesh(caseGeo, cardboardMat()); c.castShadow = true; c.position.copy(caseSlot(i)); g.add(c); g.userData.cases.push(c); }
     return g;
   }
-  function moverSys(mesh, { laneAt, choose, speed = 1.5, onTask, name }) {
+  // spot = { p, n (direction the vehicle faces when it reaches the pallet), y (height), lane (where it turns), obj, res, label }
+  function moverSys(mesh, { choose, speed = 1.5, onTask, name }) {
     const P = mesh.userData.parts; P.lift.position.y = P.liftDown; P.load.clear();
-    const v = { mesh, P, q: [], task: 'Começando o turno', trips: 0, speed, moving: false, load: null, name };
+    const key = 'veh:' + name;
+    const v = { mesh, P, q: [], task: 'Começando o turno', trips: 0, speed, moving: false, load: null, name, key, dist: 0 };
     const setT = t => { if (v.task !== t) { v.task = t; onTask && onTask(t); } };
     const yawN = s => Math.atan2(s.n.x, s.n.z);
     const pose = s => new THREE.Vector3(s.p.x - s.n.x * P.reach, 0, s.p.z - s.n.z * P.reach);
+    const V = p => new THREE.Vector3(p.x, 0, p.z);
     v.plan = () => {
       const j = choose(v);
-      if (!j) { v.q.push({ wait: 1.2, task: 'Aguardando liberação' }); return; }
+      if (!j) { v.q.push({ wait: 1.2, task: v.idleTask || 'Aguardando o próximo palete' }); return; }
+      if (j.park) { v.q.push({ go: j.park.map(V), task: j.task }, ...(j.face !== undefined ? [{ face: j.face }] : [])); return; }
       const { from, to } = j; from.res = to.res = true;
-      const L1 = laneAt(from.p), L2 = laneAt(to.p);
+      const fy = from.y || 0, ty = to.y || 0, L1 = V(from.lane), L2 = V(to.lane);
       v.q.push(
-        { go: L1, task: `Indo buscar o palete em ${from.label}` },
-        { face: yawN(from) }, { lift: P.liftDown }, { go: pose(from), task: 'Encaixando os garfos no palete' },
+        { go: [...(j.via1 || []).map(V), L1], task: j.task1 || `Indo buscar o palete em ${from.label}` },
+        { face: yawN(from) }, { lift: fy + P.liftDown }, { go: [pose(from)], task: 'Encaixando os garfos no palete' },
         { fn: () => { P.load.attach(from.obj); v.load = from.obj; from.obj = null; from.res = false; j.onPick && j.onPick(); } },
-        { lift: P.liftUp, task: 'Levantando o palete' },
-        { go: L1, rev: true, task: 'Dando ré com o palete' },
-        { go: L2, task: `Levando o palete para ${to.label}` },
-        { face: yawN(to) }, { go: pose(to), task: `Posicionando em ${to.label}` }, { lift: P.liftDown, task: 'Baixando o palete' },
-        { fn: () => { staticG.attach(v.load); to.obj = v.load; v.load = null; to.res = false; v.trips++; state.restocked++; j.onDrop && j.onDrop(); } },
-        { go: L2, rev: true, task: 'Dando ré' },
-        { wait: .6 + Math.random(), task: 'Conferindo a posição' },
+        { lift: fy + P.liftUp, task: 'Levantando o palete' },
+        { go: [L1], rev: true, task: 'Dando ré com o palete' },
+        ...(fy > .3 ? [{ lift: P.liftUp, task: 'Baixando o palete para andar' }] : []),
+        { go: [...(j.via2 || []).map(V), L2], task: j.task2 || `Levando o palete para ${to.label}` },
+        { face: yawN(to) },
+        ...(ty > .3 ? [{ lift: ty + P.liftUp, task: 'Subindo o palete' }] : []),
+        { go: [pose(to)], task: `Posicionando em ${to.label}` },
+        { lift: ty + P.liftDown, task: 'Baixando o palete' },
+        { fn: () => { staticG.attach(v.load); to.obj = v.load; v.load = null; to.res = false; v.trips++; j.onDrop && j.onDrop(); } },
+        { go: [L2], rev: true, task: 'Dando ré' },
+        ...(ty > .3 ? [{ lift: P.liftDown }] : []),
+        { wait: .4 + Math.random() * .6, task: 'Conferindo a posição' },
       );
     };
     state.movers.push(v);
     state.anim.push((T, dt) => {
+      const m = v.mesh;
+      if (halted(key)) { v.moving = false; if (P.beacon) P.beacon.material.emissiveIntensity = .3; return; }
       if (!v.q.length) v.plan();
       const s = v.q[0]; if (!s) return;
       if (s.task) setT(s.task);
-      const m = v.mesh; let done = false; v.moving = false;
+      let done = false; v.moving = false;
       if (s.go) {
-        const dx = s.go.x - m.position.x, dz = s.go.z - m.position.z, d = Math.hypot(dx, dz);
-        if (d < 1e-3) done = true;
+        const tg = s.go[0];
+        if (!tg) done = true;
         else {
-          const yaw = s.rev ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz), diff = angD(m.rotation.y, yaw);
-          if (Math.abs(diff) > .03 && d > .08) { const st = 1.6 * dt; m.rotation.y += Math.abs(diff) <= st ? diff : Math.sign(diff) * st; }
+          const dx = tg.x - m.position.x, dz = tg.z - m.position.z, d = Math.hypot(dx, dz);
+          if (d < 1e-3) s.go.shift();
           else {
-            const sp = (s.rev ? .8 : v.speed) * Math.min(1, .25 + d / 1.2) * dt;
-            if (d <= sp) { m.position.x = s.go.x; m.position.z = s.go.z; done = true; } else { m.position.x += dx / d * sp; m.position.z += dz / d * sp; }
-            v.moving = true;
+            const yaw = s.rev ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz), diff = angD(m.rotation.y, yaw);
+            if (Math.abs(diff) > .03 && d > .08) { const st = 1.6 * dt; m.rotation.y += Math.abs(diff) <= st ? diff : Math.sign(diff) * st; }
+            else {
+              const last = s.go.length === 1, sp = (s.rev ? .8 : v.speed) * (last ? Math.min(1, .25 + d / 1.2) : 1) * dt;
+              if (d <= sp) { m.position.x = tg.x; m.position.z = tg.z; s.go.shift(); } else { m.position.x += dx / d * sp; m.position.z += dz / d * sp; }
+              v.moving = true; v.dist += Math.min(d, sp); v.rev = !!s.rev;
+            }
+            setSensorDir(m, !!s.rev);
           }
-          setSensorDir(m, !!s.rev);
+          if (!s.go.length) done = true;
         }
       } else if (s.face !== undefined) {
         const diff = angD(m.rotation.y, s.face), st = 1.6 * dt;
         if (Math.abs(diff) <= st) { m.rotation.y = s.face; done = true; } else m.rotation.y += Math.sign(diff) * st;
-      } else if (s.lift !== undefined) done = linStep(P.lift.position, 'y', s.lift, .3, dt);
+      } else if (s.lift !== undefined) done = linStep(P.lift.position, 'y', s.lift, .4, dt);
       else if (s.wait !== undefined) { s.t = (s.t || 0) + dt; done = s.t >= s.wait; }
       else if (s.fn) { s.fn(); done = true; }
       if (P.beacon) P.beacon.material.emissiveIntensity = v.moving && (T * 4 % 1) < .5 ? 2.2 : .5;
       if (done) v.q.shift();
     });
+    // wheels turn with the distance driven, the driver steers
+    frameAnim.push(() => {
+      if (P.wheels) for (const w of P.wheels) w.rotation.x = (v.rev ? -1 : 1) * v.dist / w.userData.r;
+      if (P.steer) P.steer.rotation.z = v.moving ? Math.sin(v.dist * .8) * .5 : 0;
+    });
     return v;
   }
   // an area = one vehicle lane with a row of pallet spots on each side
-  function laneArea({ x0, x1, lane, axis = 'x', pitch = 1.8, off = 2.9, stands = false, fill = .5, code, vehicle, info, speed, seed = 1, title }) {
+  function laneArea({ x0, x1, lane, axis = 'x', pitch = 1.8, off = 2.9, stands = false, fill = .5, code, vehicle, info, speed, seed = 1, title, name }) {
     const spots = [], r = rng(seed * 101 + 7);
     const spotM = state.spotM || (state.spotM = new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: .75 }));
+    const laneAt = p => axis === 'x' ? new THREE.Vector3(p.x, 0, lane) : new THREE.Vector3(lane, 0, p.z);
     let n = 0;
     for (const sg of [-1, 1]) for (let u = x0; u <= x1 + .01; u += pitch) {
       const p = axis === 'x' ? new THREE.Vector3(u, 0, lane + sg * off) : new THREE.Vector3(lane + sg * off, 0, u);
       const nrm = axis === 'x' ? new THREE.Vector3(0, 0, sg) : new THREE.Vector3(sg, 0, 0);
-      const s = { p, n: nrm, obj: null, res: false, label: `${code}-${String(++n).padStart(2, '0')}`, y: stands ? .42 : 0 };
+      const s = { p, n: nrm, obj: null, res: false, label: `${code}-${String(++n).padStart(2, '0')}`, y: stands ? .42 : 0, lane: laneAt(p) };
       spots.push(s);
       const w = axis === 'x' ? 1.3 : 1.5, d = axis === 'x' ? 1.5 : 1.3;
       for (const [cx, cz, sx, sz] of [[0, -d / 2, w, .05], [0, d / 2, w, .05], [-w / 2, 0, .05, d], [w / 2, 0, .05, d]]) bBox(spotM, p.x + cx, .013, p.z + cz, sx, .004, sz, 0, null, { shadow: false });
       if (stands) { const st = makeStand(); st.position.copy(p); st.rotation.y = Math.atan2(nrm.x, nrm.z); staticG.add(tag(st, { title: 'Base de palete', type: 'Estação do AGV', desc: 'O AGV compacto entra por baixo, levanta o palete e leva para outra base.' })); }
-      if (r() < fill) { const l = floorLoad(1 + Math.floor(r() * 3)); l.position.set(p.x, s.y, p.z); l.rotation.y = Math.atan2(nrm.x, nrm.z); staticG.add(tag(l, { title: 'Palete', type: title, desc: `Palete na posição ${s.label}.` })); s.obj = l; }
+      if (r() < fill) { const l = floorLoad(1 + Math.floor(r() * 3)); l.position.set(p.x, s.y, p.z); l.rotation.y = Math.atan2(nrm.x, nrm.z); l.userData.info = { title: 'Palete', type: title, desc: `Palete na posição ${s.label}.` }; state.dynPick.add(l); staticG.add(l); s.obj = l; }
     }
-    // lane: dashed center line + area border
     const lm = state.wLine;
     if (axis === 'x') { for (let u = x0 - .6; u < x1 + .6; u += 1.2) bBox(lm, u + .3, .012, lane, .6, .004, .08, 0, null, { shadow: false }); state.rect(x0 - 1.1, lane - off - .95, x1 + 1.1, lane + off + .95, state.lineMat, .1); }
     else { for (let u = x0 - .6; u < x1 + .6; u += 1.2) bBox(lm, lane, .012, u + .3, .08, .004, .6, 0, null, { shadow: false }); state.rect(lane - off - .95, x0 - 1.1, lane + off + .95, x1 + 1.1, state.lineMat, .1); }
-    const laneAt = p => axis === 'x' ? new THREE.Vector3(p.x, 0, lane) : new THREE.Vector3(lane, 0, p.z);
-    const start = laneAt(spots[0].p);
-    vehicle.position.copy(start); vehicle.rotation.y = axis === 'x' ? Math.PI / 2 : 0;
+    vehicle.position.copy(spots[0].lane); vehicle.rotation.y = axis === 'x' ? Math.PI / 2 : 0;
     if (!vehicle.parent) staticG.add(vehicle);
-    const v = moverSys(vehicle, { laneAt, speed, choose: () => {
+    const v = moverSys(vehicle, { speed, name, choose: () => {
       const full = spots.filter(s => s.obj && !s.res), empty = spots.filter(s => !s.obj && !s.res);
       if (!full.length || !empty.length) return null;
       const from = full[Math.floor(Math.random() * full.length)];
       const opp = empty.filter(s => s.n.dot(from.n) < 0), pool = opp.length ? opp : empty;
       const to = pool[Math.floor(Math.random() * pool.length)];
-      return { from, to, onPick: () => { from.obj = null; }, onDrop: () => { to.obj.userData.info = { title: 'Palete', type: title, desc: `Palete na posição ${to.label}.` }; } };
+      return { from, to, onDrop: () => { to.obj.userData.info = { title: 'Palete', type: title, desc: `Palete na posição ${to.label}.` }; } };
     } });
-    if (info) tag(vehicle, { ...info, status: () => `${v.task} · ${v.trips} viagens hoje`, follow: true });
+    if (info) tag(vehicle, { ...info, status: () => halted(v.key) ? 'Parado' : v.task, metrics: () => [['Viagens', v.trips], ['Distância', `${Math.round(v.dist)} m`], ['Bateria', `${Math.max(35, 96 - Math.round(v.dist / 40))}%`]], follow: true, machine: v.key });
     return { spots, v };
   }
-
+  // ---------- vehicles: receiving, empties, staging, production and palletizing ----------
   function buildYard() {
-    const { zR, LANE1, LANE2, L, XW1 } = state;
-    const N1 = LANE1 - 2.9, S1 = LANE1 + 2.9;
+    const { zR, ZW, ZT, XW1, XSTK, ZRL, STAGEX = -22.6 } = state;
     const fkInfo = n => ({ title: `Empilhadeira ${n}`, type: 'Empilhadeira elétrica com sensores', desc: 'Empilhadeira elétrica com giroflex, luz azul de aviso no chão à frente, faixas vermelhas laterais e sensor de presença. Anda a no máximo 10 km/h.' });
     const pjInfo = n => ({ title: `Paleteira elétrica ${n}`, type: 'Paleteira elétrica com operador', desc: 'Paleteira de plataforma com operador em pé, sensor de obstáculo, luz azul no chão e giroflex.' });
-    // D1: receiving buffer with forklift 02
-    laneArea({ x0: -18, x1: -.2, lane: LANE1, code: 'REC', vehicle: makeForklift(C.safety), info: fkInfo('02'), speed: 1.6, seed: 1, title: 'Recebimento', fill: .55 });
-    const LZ = (LANE1 + LANE2) / 2; state.label('RECEBIMENTO', -9, LZ, 7, .8, '#ffffff');
-    // D3a/b: replenishment buffers with electric pallet jacks
-    laneArea({ x0: 25, x1: 33, lane: LANE1, pitch: 2.0, code: 'REP', vehicle: makePalletJack(), info: pjInfo('01'), speed: 1.3, seed: 3, title: 'Reposição', fill: .5 });
-    laneArea({ x0: 36.5, x1: 44.5, lane: LANE1, pitch: 2.0, code: 'RPB', vehicle: makePalletJack(), info: pjInfo('02'), speed: 1.3, seed: 4, title: 'Reposição', fill: .5 });
-    state.label('REPOSIÇÃO', 34.75, LZ, 7, .8, '#ffffff');
-    // D4: AGV area (compact AGV with stands + slim fork AGV) along the bottom
-    laneArea({ x0: -18.5, x1: -4.1, lane: LANE2, code: 'AGV', stands: true, vehicle: makeAgvTurntable(), info: { title: 'AGV compacto 01', type: 'AGV de piso baixo', desc: 'Robô baixo que entra embaixo da base, levanta o palete e gira no lugar. Área vermelha no chão é o campo de segurança: se alguém entrar, ele para.' }, speed: 1.1, seed: 5, title: 'Área de AGVs', fill: .45 });
-    laneArea({ x0: -1.0, x1: 18.8, lane: LANE2, code: 'BUF', vehicle: makeAgvSlim(1), info: { title: 'AGV de garfo 01', type: 'AGV autônomo de garfo', desc: 'Empilhadeira robô sem operador. O campo vermelho à frente é o scanner de segurança: qualquer obstáculo e ele freia.' }, speed: 1.2, seed: 6, title: 'Pulmão de paletes', fill: .5 });
-    state.label('AGVs', -11.3, LANE2 + 4.6, 3, .8, '#ffffff'); state.label('PULMÃO', 8.9, LANE2 + 4.6, 5, .8, '#ffffff');
-    // D5: right side, pallets waiting for replenishment, with slim AGV 02
-    laneArea({ x0: 4.5, x1: zR - 4, lane: L + 8.5, axis: 'z', pitch: 2.2, code: 'PUL', vehicle: makeAgvSlim(2), info: { title: 'AGV de garfo 02', type: 'AGV autônomo de garfo', desc: 'Organiza os paletes do pulmão lateral sozinho, com scanner de segurança à frente.' }, speed: 1.2, seed: 7, title: 'Pulmão lateral', fill: .45 });
-    state.label('PALETES', L + 8.5, zR - 1.6, 5, .9, '#ffffff');
-    // chargers, PPE and first aid between the AGV area and the rooms
-    section({ title: 'Recarga de baterias', type: 'Carregadores', desc: 'Carregadores das empilhadeiras, paleteiras e AGVs. Área ventilada e sinalizada.', status: () => 'Carregadores prontos' }, () => {
-      for (let i = 0; i < 4; i++) { const c = makeCharger(); c.position.set(25 + i * 2.2, 0, state.ZW - .45); c.rotation.y = Math.PI; staticG.add(c); }
-      state.rect(23.9, state.ZW - 3.6, 33.6, state.ZW - .9, state.lineMat, .1);
-    });
-    { const p = makePPE(); p.position.set(38, 0, state.ZW - .45); p.rotation.y = Math.PI; staticG.add(tag(p, { title: 'Estação de EPI', type: 'Segurança', desc: 'Capacetes, coletes refletivos, luvas e óculos. Ninguém entra na área sem EPI.' })); }
-    { const f = makeFirstAid(); f.position.set(42, 0, state.ZW - .15); f.rotation.y = Math.PI; staticG.add(tag(f, { title: 'Primeiros socorros', type: 'Segurança', desc: 'Kit de primeiros socorros e lava-olhos de emergência.' })); }
+    const V3 = (x, z) => new THREE.Vector3(x, 0, z);
 
-    // D2: palletizing cell + Téo (forklift agent)
+    // ---- receiving: forklift 01 unloads the trucks onto the infeeds and loads empty stacks back ----
+    const LZ = ZW - 4.2, IFX = state.IFX, IFZ = state.IFZ;
+    for (let u = -16.5; u < 17; u += 1.2) bBox(state.wLine, u + .3, .012, LZ, .6, .004, .08, 0, null, { shadow: false });
+    state.rect(-17.6, LZ - 2.1, 17.6, ZW - .9, state.lineMat, .1);
+    const inSpots = IFX.map((x, k) => ({ p: V3(x, IFZ), n: new THREE.Vector3(0, 0, -1), y: STY, lane: V3(x, LZ), obj: null, res: false, label: `esteira de entrada ${nn(k + 1)}`, k }));
+    // empty stacks wait here: the pallet jack drops them from the south, the forklift picks them from the north
+    const EZ = ZW - 9.2, RZ = ZW - 11.7;
+    const cells = [7, 9.4, 11.8, 14.2].map((x, i) => ({ p: V3(x, EZ), obj: null, res: false, label: `vazios ${nn(i + 1)}` }));
+    const twin = (c, n, lane) => ({ p: c.p, n, y: 0, lane, label: c.label, get obj() { return c.obj; }, set obj(v) { c.obj = v; }, get res() { return c.res; }, set res(v) { c.res = v; } });
+    const ePJ = cells.map(c => twin(c, new THREE.Vector3(0, 0, 1), V3(c.p.x, RZ)));
+    const eFK = cells.map(c => twin(c, new THREE.Vector3(0, 0, -1), V3(c.p.x, LZ)));
+    const spotM = state.spotM || (state.spotM = new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: .75 }));
+    for (const c of cells) for (const [cx, cz, sx, sz] of [[0, -.75, 1.3, .05], [0, .75, 1.3, .05], [-.65, 0, .05, 1.5], [.65, 0, .05, 1.5]]) bBox(spotM, c.p.x + cx, .013, c.p.z + cz, sx, .004, sz, 0, null, { shadow: false });
+    state.label('VAZIOS', 10.6, EZ - 1.6, 4, .7, '#ffffff', 0, 120);
+    const stackInfo = { title: 'Pilha de paletes vazios', type: 'Paletes vazios', desc: '8 paletes de madeira vazios esperando o caminhão do fornecedor.' };
+    for (const c of cells.slice(0, 2)) { const g = new THREE.Group(); for (let i = 0; i < 8; i++) { const p = new THREE.Mesh(state.palGeo, state.palMat); p.position.y = .06 + i * .12; p.castShadow = true; g.add(p); } g.position.copy(c.p); g.userData.info = stackInfo; state.dynPick.add(g); staticG.add(g); c.obj = g; }
+    const fk1 = makeForklift(C.safety, 'Rafa'); fk1.position.copy(V3(0, LZ)); fk1.rotation.y = -Math.PI / 2; staticG.add(fk1);
+    const v1 = moverSys(fk1, { speed: 1.7, name: 'Empilhadeira 01', choose: v => {
+      v.idleTask = 'Aguardando: estoque abastecido';
+      if (stockNeed()) {
+        const free = inSpots.filter(s => !s.res && startFreeP(s.p.x, s.p.z));
+        if (free.length) for (const rv of state.recv) {
+          if (rv.phase !== 'unload') continue;
+          const cs = [0, 1].sort((a, b) => rv.cols[b].length - rv.cols[a].length);
+          for (const c of cs) {
+            const sp = rv.spots[c]; if (!sp.obj || sp.res || sp.picking) continue;
+            const to = free.sort((p, q) => Math.abs(p.p.x - sp.p.x) - Math.abs(q.p.x - sp.p.x))[0];
+            sp.picking = true;
+            return { from: sp, to, task1: `Indo descarregar o caminhão do recebimento ${nn(rv.i + 1)}`, task2: `Levando o palete para a ${to.label}`,
+              onPick: () => { rv.take(c); state.inTransit++; },
+              onDrop: () => { const g = to.obj; to.obj = null; pflowStart(g, state.inPath(to.k), 'in'); logEvent('entrada', `Empilhadeira 01 descarregou um palete com ${g.userData.qty} caixas na ${to.label}`); } };
+          }
+        }
+      }
+      const st = eFK.find(s => s.obj && !s.res);
+      if (st) for (const rv of state.recv) {
+        if (rv.phase !== 'load') continue;
+        for (const c of [0, 1]) {
+          const sp = rv.spots[c]; if (sp.res || sp.picking || rv.cols[c].length >= 5) continue;
+          sp.picking = true;
+          return { from: st, to: sp, task1: 'Indo buscar a pilha de paletes vazios', task2: `Carregando os vazios no caminhão ${nn(rv.i + 1)}`, onDrop: () => rv.put(c, sp.obj) };
+        }
+      }
+      return null;
+    } });
+    tag(fk1, { ...fkInfo('01'), title: 'Empilhadeira 01 · recebimento', status: () => halted(v1.key) ? 'Parada' : v1.task, metrics: () => [['Viagens', v1.trips], ['Distância', `${Math.round(v1.dist)} m`], ['Bateria', `${Math.max(35, 94 - Math.round(v1.dist / 40))}%`]], follow: true, machine: v1.key });
+
+    // ---- pallet jack 01: takes empty stacks from the stacker to the receiving area along the perimeter route ----
+    const RS = ZT + 5, RXR = XW1 - 8.4;
+    const route = [V3(XSTK, RS), V3(RXR, RS), V3(RXR, RZ)];
+    state.polyLine([[XSTK, ZRL - 6.5], [XSTK, RS], [RXR, RS], [RXR, RZ], [14.2, RZ]], state.wLine, .07, .6);
+    const pj1 = makePalletJack('Nina'); pj1.position.copy(state.stackPick.lane); pj1.rotation.y = 0; staticG.add(pj1);
+    // carregador encostado na parede: enquanto a pilha de vazios não fecha, a paleteira recarrega
+    const CHG = V3(XSTK, ZT + 2.7);
+    const chg = makeCharger(); chg.position.set(XSTK, 0, ZT + .45); staticG.add(chg);
+    const v2 = moverSys(pj1, { speed: 1.9, name: 'Paleteira 01', choose: v => {
+      const pk = state.stackPick, atChg = v.mesh.position.distanceTo(CHG) < .3;
+      v.charging = false;
+      if (!pk.obj || pk.res) {
+        if (!atChg) { const north = v.mesh.position.z > 40; return { park: [...(north ? [V3(v.mesh.position.x, RZ), ...route.slice().reverse()] : [V3(XSTK, Math.min(v.mesh.position.z, RS))]), CHG], face: Math.PI, task: 'Indo para o carregador enquanto a pilha fecha' }; }
+        v.charging = true; v.idleTask = `Carregando a bateria (${Math.round(v.bat)}%) · pilha com ${state.stackN ? state.stackN() : 0} de 8`; return null;
+      }
+      const to = ePJ.find(s => !s.obj && !s.res); if (!to) { v.idleTask = 'Área de vazios cheia: esperando a empilhadeira'; return null; }
+      const north = v.mesh.position.z > 40;
+      return { from: pk, to, via1: north ? [V3(v.mesh.position.x, RZ), ...route.slice().reverse()] : [V3(XSTK, Math.min(v.mesh.position.z, pk.lane.z))], via2: route, task1: 'Indo buscar a pilha de paletes vazios', task2: 'Levando a pilha para o recebimento', onDrop: () => logEvent('vazios', 'Paleteira 01 deixou uma pilha de paletes vazios no recebimento') };
+    } });
+    v2.bat = 88; let lastD = 0;
+    state.anim.push((T, dt) => { const d = v2.dist - lastD; lastD = v2.dist; v2.bat = Math.max(25, v2.bat - d / 45); if (v2.charging && !halted(v2.key)) v2.bat = Math.min(100, v2.bat + dt * .35); });
+    tag(chg, { title: 'Carregador da paleteira 01', type: 'Carregador de bateria', desc: 'Ponto de recarga ao lado do empilhador. A paleteira encosta aqui enquanto espera a próxima pilha de paletes vazios.', status: () => v2.charging ? `Carregando: ${Math.round(v2.bat)}%` : 'Livre', metrics: () => [['Tensão', '24 V'], ['Bateria da paleteira', `${Math.round(v2.bat)}%`]] });
+    tag(pj1, { ...pjInfo('01'), title: 'Paleteira elétrica 01 · vazios', status: () => halted(v2.key) ? 'Parada' : v2.task, metrics: () => [['Viagens', v2.trips], ['Distância', `${Math.round(v2.dist)} m`], ['Bateria', `${Math.round(v2.bat)}%${v2.charging ? ' ⚡' : ''}`]], follow: true, machine: v2.key });
+
+    // ---- staging next to the shipping docks: forklift 03 ----
+    laneArea({ x0: 52, x1: 94, lane: STAGEX, axis: 'z', pitch: 2.2, code: 'EXP', vehicle: makeForklift(C.safety, 'Léo'), info: { ...fkInfo('03'), title: 'Empilhadeira 03 · pulmão da expedição' }, speed: 1.6, seed: 2, title: 'Pulmão da expedição', fill: .5, name: 'Empilhadeira 03' });
+    state.label('PULMÃO EXPEDIÇÃO', STAGEX, 47, 7, .7, '#ffffff', Math.PI / 2, 110);
+    // ---- production strip next to the production gate ----
+    const PL = XW1 - 13.6;
+    laneArea({ x0: 55, x1: 69, lane: PL, axis: 'z', stands: true, code: 'AGV', vehicle: makeAgvTurntable(), info: { title: 'AGV compacto 01', type: 'AGV de piso baixo', desc: 'Robô baixo que entra embaixo da base, levanta o palete e gira no lugar. A área vermelha no chão é o campo de segurança: se alguém entrar, ele para.' }, speed: 1.1, seed: 5, title: 'Produção', fill: .45, name: 'AGV compacto 01' });
+    laneArea({ x0: 72, x1: 88, lane: PL, axis: 'z', pitch: 2.0, code: 'PRD', vehicle: makePalletJack('Caio'), info: { ...pjInfo('02'), title: 'Paleteira elétrica 02 · produção' }, speed: 1.3, seed: 4, title: 'Produção', fill: .5, name: 'Paleteira 02' });
+    laneArea({ x0: 12, x1: 28, lane: PL, axis: 'z', code: 'BUF', vehicle: makeAgvSlim(1), info: { title: 'AGV de garfo 01', type: 'AGV autônomo de garfo', desc: 'Empilhadeira robô sem operador. O campo vermelho à frente é o scanner de segurança: qualquer obstáculo e ele freia.' }, speed: 1.2, seed: 6, title: 'Pulmão da produção', fill: .5, name: 'AGV de garfo 01' });
+    laneArea({ x0: -11, x1: 7, lane: PL, axis: 'z', code: 'PUL', vehicle: makeAgvSlim(2), info: { title: 'AGV de garfo 02', type: 'AGV autônomo de garfo', desc: 'Organiza sozinho os paletes do pulmão lateral, com scanner de segurança à frente.' }, speed: 1.2, seed: 7, title: 'Pulmão lateral', fill: .45, name: 'AGV de garfo 02' });
+    { const p = makePPE(); p.position.set(24, 0, ZW - .45); p.rotation.y = Math.PI; staticG.add(tag(p, { title: 'Estação de EPI', type: 'Segurança', desc: 'Capacetes, coletes refletivos, luvas e óculos. Ninguém entra na área sem EPI.' })); }
+    { const f = makeFirstAid(); f.position.set(27, 0, ZW - .15); f.rotation.y = Math.PI; staticG.add(tag(f, { title: 'Primeiros socorros', type: 'Segurança', desc: 'Kit de primeiros socorros e lava-olhos de emergência.' })); }
+
+    // ---- palletizing cell + Téo (forklift agent), in the strip between the racks and the pallet line ----
+    const OX = 44, LANE1 = zR + 6.3, N1 = LANE1 - 2.9, S1 = LANE1 + 2.9;
     const Sx = [], Rx = [];
-    for (let x = 5.5; x <= 21.6; x += 2.0) Sx.push(x);
-    for (let x = 14.6; x <= 21.9; x += 1.8) Rx.push(x);
-    const spotM = state.spotM;
-    const mk = (x, zz, sg, label) => { const s = { p: new THREE.Vector3(x, 0, zz), n: new THREE.Vector3(0, 0, sg), obj: null, res: false, label, y: 0 }; for (const [cx, cz, sx, sz] of [[0, -.75, 1.3, .05], [0, .75, 1.3, .05], [-.65, 0, .05, 1.5], [.65, 0, .05, 1.5]]) bBox(spotM, x + cx, .013, zz + cz, sx, .004, sz, 0, null, { shadow: false }); return s; };
+    for (let x = 5.5; x <= 21.6; x += 2.0) Sx.push(x + OX);
+    for (let x = 14.6; x <= 21.9; x += 1.8) Rx.push(x + OX);
+    const mk = (x, zz, sg, label) => { const s = { p: V3(x, zz), n: new THREE.Vector3(0, 0, sg), obj: null, res: false, label, y: 0, lane: V3(x, LANE1) }; for (const [cx, cz, sx, sz] of [[0, -.75, 1.3, .05], [0, .75, 1.3, .05], [-.65, 0, .05, 1.5], [.65, 0, .05, 1.5]]) bBox(spotM, x + cx, .013, zz + cz, sx, .004, sz, 0, null, { shadow: false }); return s; };
     const S = Sx.map((x, i) => mk(x, N1, -1, `EXP-${nn(i + 1)}`)), R = Rx.map((x, i) => mk(x, S1, 1, `ENT-${nn(i + 1)}`));
-    const A = mk(8.0, S1, 1, 'entrada do robô'), B = mk(11.6, S1, 1, 'saída do robô');
+    const A = mk(8.0 + OX, S1, 1, 'entrada do robô'), B = mk(11.6 + OX, S1, 1, 'saída do robô');
     const palInfo = { title: 'Palete de caixas', type: 'Paletização', desc: 'Palete montado caixa por caixa pelo robô paletizador.' };
-    const place = (s, l) => { l.position.set(s.p.x, 0, s.p.z); l.rotation.y = Math.atan2(s.n.x, s.n.z); staticG.add(tag(l, palInfo)); s.obj = l; };
+    const place = (s, l) => { l.position.set(s.p.x, 0, s.p.z); l.rotation.y = Math.atan2(s.n.x, s.n.z); l.userData.info = palInfo; state.dynPick.add(l); staticG.add(l); s.obj = l; };
     place(A, caseLoad(8)); place(B, caseLoad(0));
     R.slice(0, 3).forEach(s => place(s, caseLoad(8))); S.slice(0, 3).forEach(s => place(s, caseLoad(8)));
-    for (let u = 4.2; u < 23; u += 1.2) bBox(state.wLine, u + .3, .012, LANE1, .6, .004, .08, 0, null, { shadow: false });
-    state.rect(3.9, N1 - .95, 23.1, S1 + .95, state.lineMat, .1);
-    state.label('PALETIZAÇÃO', 4.4, LANE1, 5.4, .7, '#ffffff', Math.PI / 2);
-    // robot cell: fence with light curtains where the forklift reaches A and B
-    const rInfo = { title: 'Robô paletizador', type: 'Braço robótico', desc: 'Tira as caixas do palete de entrada e monta o palete de saída, uma caixa por vez. Se a empilhadeira entra na cortina de luz, ele para.', status: () => (A.res || B.res) ? 'Parado: empilhadeira na cortina de luz' : `${palRun.task} · ${state.robotCount.pal || 0} caixas` };
+    for (let u = 4.2 + OX; u < 23 + OX; u += 1.2) bBox(state.wLine, u + .3, .012, LANE1, .6, .004, .08, 0, null, { shadow: false });
+    state.rect(3.9 + OX, N1 - .95, 23.1 + OX, S1 + .95, state.lineMat, .1);
+    state.label('PALETIZAÇÃO', 4.4 + OX, LANE1, 5.4, .7, '#ffffff', Math.PI / 2);
+    const rInfo = { title: 'Robô paletizador', type: 'Braço robótico', desc: 'Tira as caixas do palete de entrada e monta o palete de saída, uma caixa por vez. Se a empilhadeira entra na cortina de luz, ele para.', status: () => halted('pal') ? 'Parado' : (A.res || B.res) ? 'Parado: empilhadeira na cortina de luz' : `${palRun.task} · ${state.robotCount.pal || 0} caixas`, machine: 'pal', metrics: () => [['Caixas hoje', state.robotCount.pal || 0], ['Palete de saída', `${B.obj && B.obj.userData.cases ? B.obj.userData.cases.length : 0}/8`]] };
     const fz = S1 - .8, bz = S1 + 2.3;
-    fenceLine(6.4, fz, 7.35, fz, rInfo); fenceLine(8.65, fz, 10.95, fz, rInfo); fenceLine(12.25, fz, 13.2, fz, rInfo);
-    fenceLine(6.4, fz, 6.4, bz, rInfo); fenceLine(13.2, fz, 13.2, bz - 1.2, rInfo); fenceLine(6.4, bz, 13.2, bz, rInfo);
-    { const gt = makeFenceGate(); gt.position.set(13.2, 0, bz - .6); gt.rotation.y = Math.PI / 2; staticG.add(tag(gt, { title: 'Portão da célula robótica', type: 'Segurança', desc: 'Portão com intertravamento: se abrir, o robô para na hora.', status: () => 'Fechado e travado' })); }
-    for (const x of [8.0, 11.6]) { const lc = makeLightCurtain(); lc.position.set(x, 0, fz); lc.rotation.y = Math.PI / 2; staticG.add(tag(lc, { title: 'Cortina de luz', type: 'Segurança', desc: 'Quando a empilhadeira entra para pegar ou deixar um palete, o robô para automaticamente.', status: () => (A.res || B.res) ? 'Interrompida · robô parado' : 'Livre' })); }
-    const rb = makeRobotArm(); rb.position.set(9.8, 0, S1 + 1.15); staticG.add(tag(rb, rInfo));
+    fenceLine(6.4 + OX, fz, 7.35 + OX, fz, rInfo); fenceLine(8.65 + OX, fz, 10.95 + OX, fz, rInfo); fenceLine(12.25 + OX, fz, 13.2 + OX, fz, rInfo);
+    fenceLine(6.4 + OX, fz, 6.4 + OX, bz, rInfo); fenceLine(13.2 + OX, fz, 13.2 + OX, bz - 1.2, rInfo); fenceLine(6.4 + OX, bz, 13.2 + OX, bz, rInfo);
+    { const gt = makeFenceGate(); gt.position.set(13.2 + OX, 0, bz - .6); gt.rotation.y = Math.PI / 2; staticG.add(tag(gt, { title: 'Portão da célula robótica', type: 'Segurança', desc: 'Portão com intertravamento: se abrir, o robô para na hora.', status: () => 'Fechado e travado' })); }
+    for (const x of [8.0 + OX, 11.6 + OX]) { const lc = makeLightCurtain(); lc.position.set(x, 0, fz); lc.rotation.y = Math.PI / 2; staticG.add(tag(lc, { title: 'Cortina de luz', type: 'Segurança', desc: 'Quando a empilhadeira entra para pegar ou deixar um palete, o robô para automaticamente.', status: () => (A.res || B.res) ? 'Interrompida · robô parado' : 'Livre' })); }
+    const rb = makeRobotArm(); rb.position.set(9.8 + OX, 0, S1 + 1.15); staticG.add(tag(rb, rInfo));
     const palRun = robotRun(rb, () => {
       if (A.res || B.res || !A.obj || !B.obj) return null;
       const ca = A.obj.userData.cases, cb = B.obj.userData.cases;
@@ -1796,12 +2647,11 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     }, { idleYaw: Math.PI, key: 'pal', waitTask: () => (A.res || B.res) ? 'Parado: empilhadeira na cortina de luz' : 'Aguardando palete' });
     const robotBusy = () => palRun.phase === 'run';
     const free = list => list.find(s => !s.obj && !s.res), loaded = list => list.find(s => s.obj && !s.res);
-    const teo = state.teoMesh || (state.teoMesh = makeForklift(C.safety));
+    const teo = state.teoMesh || (state.teoMesh = makeForklift(C.safety, 'Téo'));
     teo.userData.parts.load.clear(); teo.userData.parts.lift.position.y = teo.userData.parts.liftDown;
     teo.position.set(Sx[0], 0, LANE1); teo.rotation.y = Math.PI / 2;
     if (!teo.parent) staticG.add(teo);
-    const laneAt = p => new THREE.Vector3(p.x, 0, LANE1);
-    state.teoMover = moverSys(teo, { laneAt, speed: 1.7, name: 'Téo', onTask: t => { const ag = state.agents.find(x => x.mesh === teo); if (ag) setTask(ag, t); }, choose: () => {
+    state.teoMover = moverSys(teo, { speed: 1.7, name: 'Téo', onTask: t => { const ag = state.agents.find(x => x.mesh === teo); if (ag) setTask(ag, t); }, choose: () => {
       const nb = B.obj && !B.res ? B.obj.userData.cases.length : -1;
       if (!robotBusy()) {
         if (nb >= 8) { const s = free(S); if (s) return { from: B, to: s }; }
@@ -1815,65 +2665,104 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       return null;
     } });
   }
-  function buildRoom(r, z0, z1) {
-    const { x0, x1 } = r; const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, H = 2.7;
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: r.meet ? 0x3a2f27 : 0x262c36, roughness: .7 }));
-    fl.rotation.x = -Math.PI / 2; fl.position.set(cx, .008, cz); fl.receiveShadow = true; staticG.add(fl);
+  // ---------- Rooms along the bottom wall ----------
+  // built in a local frame (x along the wall, z from the door side to the back) and turned to face the warehouse
+  function buildRoom(rr) {
+    const w = rr.zMax - rr.zMin, D = rr.depth, H = 2.7;
+    const rg = new THREE.Group(); rg.position.set(rr.xDoor, 0, rr.zMax); rg.rotation.y = Math.PI / 2; staticG.add(rg);
+    const put = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; rg.add(o); return o; };
+    const toWorld = (x, z) => { rg.updateMatrixWorld(true); return rg.localToWorld(new THREE.Vector3(x, 0, z)); };
+    const yawW = ly => ly + Math.PI / 2;
+    const x0 = 0, x1 = w, z0 = 0, z1 = D, cx = w / 2, cz = D / 2;
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(w, D), new THREE.MeshStandardMaterial({ color: rr.meet ? 0x8a6a4f : rr.office ? 0x6b7280 : 0x3a414c, roughness: .7 }));
+    fl.rotation.x = -Math.PI / 2; fl.position.set(cx, .008, cz); rg.add(fl); fl.receiveShadow = true;
     const gl = new THREE.MeshStandardMaterial({ color: 0x9ec5ff, transparent: true, opacity: .13, roughness: .05, metalness: .1, side: THREE.DoubleSide, depthWrite: false });
-    const frame = mat('frame', { color: 0x94a3b8, metalness: .5, roughness: .35 });
+    const frame = mat('frame', { color: 0x94a3b8, metalness: .3, roughness: .4 });
     const pane = (ax0, az0, ax1, az1) => {
       const len = Math.hypot(ax1 - ax0, az1 - az0); if (len < .1) return;
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(len, H), gl); p.position.set((ax0 + ax1) / 2, H / 2, (az0 + az1) / 2); p.rotation.y = -Math.atan2(az1 - az0, ax1 - ax0); staticG.add(p);
-      const top = mesh(new THREE.BoxGeometry(len, .06, .06), frame, p.position.x, H, p.position.z, false); top.rotation.y = p.rotation.y; staticG.add(top);
-      const bot = mesh(new THREE.BoxGeometry(len, .08, .08), frame, p.position.x, .04, p.position.z, false); bot.rotation.y = p.rotation.y; staticG.add(bot);
+      const ry = -Math.atan2(az1 - az0, ax1 - ax0), mx = (ax0 + ax1) / 2, mz = (az0 + az1) / 2;
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(len, H), gl); p.userData.seeThrough = true; p.renderOrder = 2; put(p, mx, H / 2, mz, ry);
+      put(mesh(new THREE.BoxGeometry(len, .06, .06), frame, 0, 0, 0, false), mx, H, mz, ry);
+      put(mesh(new THREE.BoxGeometry(len, .08, .08), frame, 0, 0, 0, false), mx, .04, mz, ry);
     };
-    // top side (facing warehouse) with a door gap
-    const door = cx - w / 2 + 1.4;
+    const door = 1.4;
     pane(x0, z0, door - .5, z0); pane(door + .5, z0, x1, z0);
     pane(x0, z0, x0, z1); pane(x1, z0, x1, z1); pane(x0, z1, x1, z1);
-    for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [door - .5, z0], [door + .5, z0]]) staticG.add(mesh(new THREE.BoxGeometry(.08, H, .08), frame, px, H / 2, pz, false));
-    const t = textPlane(r.name, { w: w - .8, h: .8, size: 120, color: '#cbd5e1', spacing: 8 }); t.position.set(cx + .6, .03, z0 + .55); staticG.add(t);
-    if (r.meet) {
-      const wood = mat('table', { color: 0xe7d8c3, roughness: .5 });
-      const mx = cx, mz = cz + .3;
-      staticG.add(mesh(new THREE.BoxGeometry(4.2, .07, 1.6), wood, mx, .76, mz));
-      for (const dx of [-1.7, 1.7]) staticG.add(mesh(new THREE.BoxGeometry(.1, .72, 1.2), darkMetal(), mx + dx, .37, mz));
-      // laptops & papers
-      staticG.add(mesh(new THREE.BoxGeometry(.36, .02, .26), darkMetal(), mx - 1.2, .81, mz - .4));
-      const lap = mesh(new THREE.BoxGeometry(.36, .24, .015), glassM(), mx - 1.2, .93, mz - .54); lap.rotation.x = -.3; staticG.add(lap);
-      staticG.add(mesh(new THREE.BoxGeometry(.36, .02, .26), darkMetal(), mx + 1.2, .81, mz + .4));
-      const lap2 = mesh(new THREE.BoxGeometry(.36, .24, .015), glassM(), mx + 1.2, .93, mz + .54); lap2.rotation.x = .3; staticG.add(lap2);
-      for (const dx of [-.3, .4]) staticG.add(mesh(new THREE.BoxGeometry(.21, .005, .3), mat('paper', { color: 0xf8fafc }), mx + dx, .8, mz + (dx > 0 ? -.3 : .35), false));
-      state.meeting = { seats: [], tv: new THREE.Vector3(x1 - 1.1, 0, mz), corner: new THREE.Vector3(x0 + 1.1, 0, z1 - 1.0), mx, mz, x0, x1, z0, z1 };
+    for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [door - .5, z0], [door + .5, z0]]) put(mesh(new THREE.BoxGeometry(.08, H, .08), frame), px, H / 2, pz);
+    put(mesh(new THREE.BoxGeometry(.95, .06, .08), frame, 0, 0, 0, false), door, H - .4, z0);
+    { const t = textPlane(rr.name, { w: Math.min(w - .8, 7), h: .7, size: 120, color: '#cbd5e1', spacing: 8 }); t.position.set(cx + .6, .03, z0 + .55); rg.add(t); }
+    const wood = mat('table', { color: 0xe7d8c3, roughness: .5 });
+    if (rr.meet) {
+      const mx = cx, mz = cz + .1;
+      put(mesh(new THREE.BoxGeometry(4.2, .06, 1.6), wood), mx, .76, mz);
+      put(mesh(new THREE.BoxGeometry(4.0, .02, 1.4), mat('tableEdge', { color: 0x3f3f46, roughness: .5 }), 0, 0, 0, false), mx, .725, mz);
+      for (const dx of [-1.6, 1.6]) put(mesh(new THREE.BoxGeometry(.12, .72, 1.1), darkMetal()), mx + dx, .37, mz);
+      const seats = [];
       for (const side of [-1, 1]) for (const dx of [-1.25, 0, 1.25]) {
-        const ch = makeChair(0x1f2937); ch.position.set(mx + dx, 0, mz + side * 1.12); ch.rotation.y = side < 0 ? 0 : Math.PI; staticG.add(ch);
-        state.meeting.seats.push({ pos: new THREE.Vector3(mx + dx, 0, mz + side * 1.12), yaw: side < 0 ? 0 : Math.PI });
+        const sz = mz + side * 1.0, ly = side < 0 ? 0 : Math.PI;
+        put(makeChair(0x1f2937), mx + dx, 0, sz + side * .12, ly);
+        seats.push({ pos: toWorld(mx + dx, sz + side * .12), yaw: yawW(ly), out: toWorld(mx + dx, sz + side * .85), lx: mx + dx, lz: sz + side * .85 });
       }
-      // TV with goals chart on the right wall
+      // CW (seat 1) and IK (seat 4) face each other; laptops open toward them with the screens on
+      put(makeLaptop('cw'), mx, .79, mz - .42, Math.PI);
+      put(makeLaptop('ik'), mx, .79, mz + .42, 0);
+      const cup = mat('cup', { color: 0xf8fafc, roughness: .4 });
+      for (const [x, z] of [[mx + .35, mz - .5], [mx - .35, mz + .5]]) put(mesh(new THREE.CylinderGeometry(.04, .033, .09, 12), cup), x, .835, z);
+      for (const [x, z, r] of [[mx - .5, mz - .38, .2], [mx + .55, mz + .35, -.3], [mx + 1.25, mz - .45, .1]]) put(mesh(new THREE.BoxGeometry(.21, .004, .3), mat('paper', { color: 0xf8fafc }), 0, 0, 0, false), x, .792, z, r);
+      put(mesh(new THREE.BoxGeometry(.075, .008, .15), glassM(), 0, 0, 0, false), mx + .6, .794, mz - .5, .4);
+      for (const x of [mx - 1.25, mx + 1.25]) put(mesh(new THREE.CylinderGeometry(.035, .035, .22, 10), mat('bottle', { color: 0x93c5fd, transparent: true, opacity: .6, roughness: .1 })), x, .9, mz);
+      // TV with the goals on the far wall, whiteboard, credenza, plants, coffee
       const tvTex = canvasTex(640, 360, (g, W2, H2) => {
         const gr = g.createLinearGradient(0, 0, 0, H2); gr.addColorStop(0, '#0b1220'); gr.addColorStop(1, '#111c34'); g.fillStyle = gr; g.fillRect(0, 0, W2, H2);
-        g.fillStyle = '#e2e8f0'; g.font = '800 34px Arial'; g.fillText('Metas do mês · Buy Club', 30, 52);
+        g.fillStyle = '#e2e8f0'; g.font = '800 32px Arial'; g.fillText('Metas da semana · Buy Club', 30, 50);
         const vals = [.62, .8, .45, .9, .7]; const names = ['PEP', 'COR', 'COS', 'PERF', 'CLÍN'];
         const cols = ['#3b82f6', '#ec4899', '#22c55e', '#a855f7', '#f59e0b'];
         vals.forEach((v, i) => { const x = 40 + i * 118, h = v * 220; g.fillStyle = 'rgba(148,163,184,.15)'; g.fillRect(x, 90, 80, 220); g.fillStyle = cols[i]; g.fillRect(x, 310 - h, 80, h); g.fillStyle = '#94a3b8'; g.font = '700 20px Arial'; g.fillText(names[i], x + 14, 340); });
       });
-      const tv = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.2, 2.1), [mat('tvb', { color: 0x0b0f17 }), new THREE.MeshBasicMaterial({ map: tvTex }), mat('tvb', {}), mat('tvb', {}), mat('tvb', {}), mat('tvb', {})]);
-      tv.position.set(x1 - .08, 1.55, mz); staticG.add(tv);
-      const wb = mesh(new THREE.BoxGeometry(.04, 1.1, 1.8), mat('wb', { color: 0xf8fafc, roughness: .3 }), x0 + .06, 1.5, mz, false); staticG.add(wb);
-      for (const [px, pz] of [[x0 + .5, z0 + .5], [x1 - .5, z1 - .5]]) { const p = makePlant(); p.position.set(px, 0, pz); staticG.add(p); }
-      const cof = mesh(new THREE.BoxGeometry(.5, .9, .5), darkMetal(), x0 + .45, .45, z1 - .5); staticG.add(cof);
-    } else if (r.name.includes('CONTROLE')) {
-      for (const dx of [-1.6, 0, 1.6]) {
-        staticG.add(mesh(new THREE.BoxGeometry(1.4, .06, .7), mat('desk', { color: 0xe5e7eb, roughness: .5 }), cx + dx, .74, z1 - 1.2));
-        const sc = mesh(new THREE.BoxGeometry(.9, .5, .04), mat('screen', { color: 0x0b1220, emissive: 0x1d4ed8, emissiveIntensity: .55 }), cx + dx, 1.1, z1 - 1.45); staticG.add(sc);
-        const ch = makeChair(); ch.position.set(cx + dx, 0, z1 - 2.1); staticG.add(ch);
+      const tvb = mat('tvb', { color: 0x0b0f17 });
+      put(new THREE.Mesh(new THREE.BoxGeometry(.06, 1.2, 2.1), [tvb, new THREE.MeshBasicMaterial({ map: tvTex, toneMapped: false }), tvb, tvb, tvb, tvb]), x1 - .08, 1.55, mz);
+      put(mesh(new THREE.BoxGeometry(.4, .6, 2.2), mat('credenza', { color: 0x3f3f46, roughness: .5 })), x1 - .25, .3, mz);
+      const wbTex = canvasTex(512, 300, (g, W2, H2) => { g.fillStyle = '#f8fafc'; g.fillRect(0, 0, W2, H2); g.strokeStyle = '#1d4ed8'; g.lineWidth = 5; g.beginPath(); g.moveTo(40, 240); g.lineTo(150, 180); g.lineTo(260, 200); g.lineTo(380, 90); g.lineTo(470, 60); g.stroke(); g.fillStyle = '#0f172a'; g.font = '700 30px Arial'; g.fillText('Plano dezembro', 40, 50); g.fillStyle = '#dc2626'; g.font = '700 24px Arial'; g.fillText('+ clínicas parceiras', 40, 285); });
+      const wbF = mat('wbFrame', { color: 0xcbd5e1 });
+      put(new THREE.Mesh(new THREE.BoxGeometry(.04, 1.1, 1.8), [new THREE.MeshStandardMaterial({ map: wbTex, roughness: .4 }), wbF, wbF, wbF, wbF, wbF]), x0 + .06, 1.5, mz);
+      for (const [px, pz] of [[x0 + .5, z0 + .5], [x1 - .5, z1 - .5], [x1 - .5, z0 + .5]]) put(makePlant(), px, 0, pz);
+      put(mesh(new THREE.BoxGeometry(.5, .9, .5), darkMetal()), x0 + .45, .45, z1 - .5);
+      put(mesh(new THREE.BoxGeometry(.3, .35, .3), mat('coffee', { color: 0x111827, roughness: .4 })), x0 + .45, 1.08, z1 - .5);
+      const tvL = { x: x1 - 1.2, z: mz }, cornerL = { x: x0 + 1.1, z: z1 - .8 };
+      state.meeting = {
+        seats, tv: toWorld(tvL.x, tvL.z), tvYaw: yawW(-Math.PI / 2), corner: toWorld(cornerL.x, cornerL.z), cornerYaw: yawW(Math.PI),
+        center: toWorld(mx, mz), cam: toWorld(x0 + .45, z1 - .4), camT: toWorld(mx + .3, mz),
+        // walking routes inside the room, around the table
+        route: (seat, where) => { const tg = where === 'tv' ? tvL : cornerL; return [seat.out.clone(), toWorld(tg.x, seat.lz), toWorld(tg.x, tg.z)]; },
+        back: (seat, where) => { const tg = where === 'tv' ? tvL : cornerL; return [toWorld(tg.x, seat.lz), seat.out.clone(), seat.pos.clone()]; },
+      };
+      state.meetingRoom = rr;
+    } else if (rr.name.includes('CONTROLE')) {
+      const scr = mat('screen', { color: 0x0b1220, emissive: 0x1d4ed8, emissiveIntensity: .55 });
+      for (const dx of [-2.2, 0, 2.2]) {
+        put(mesh(new THREE.BoxGeometry(1.6, .06, .75), mat('desk', { color: 0xe5e7eb, roughness: .5 })), cx + dx, .74, z1 - 1.2);
+        for (const s of [-1, 1]) put(mesh(new THREE.BoxGeometry(.05, .72, .6), darkMetal()), cx + dx + s * .75, .37, z1 - 1.2);
+        for (const s of [-.42, .42]) put(mesh(new THREE.BoxGeometry(.7, .42, .04), scr), cx + dx + s, 1.12, z1 - 1.45, -s * .5);
+        put(makeChair(), cx + dx, 0, z1 - 2.0, 0);
       }
-      const wall2 = mesh(new THREE.BoxGeometry(w - 1.2, 1.3, .05), mat('vwall', { color: 0x0b1220, emissive: 0x0e7490, emissiveIntensity: .45 }), cx, 1.7, z1 - .25); staticG.add(wall2);
-      staticG.add(mesh(new THREE.BoxGeometry(.7, 2, .9), darkMetal(), x0 + .55, 1, z0 + 1.2));
+      put(mesh(new THREE.BoxGeometry(w - 1.2, 1.3, .05), mat('vwall', { color: 0x0b1220, emissive: 0x0e7490, emissiveIntensity: .45 })), cx, 1.7, z1 - .25);
+      put(mesh(new THREE.BoxGeometry(.7, 2, .9), darkMetal()), x0 + .55, 1, z0 + 1.6);
+    } else if (rr.office) {
+      const scr = mat('screen', { color: 0x0b1220, emissive: 0x1d4ed8, emissiveIntensity: .55 });
+      for (const [dx, dz] of [[-2.2, 2.2], [0, 2.2], [2.2, 2.2], [-2.2, 4.7], [0, 4.7], [2.2, 4.7]]) {
+        put(mesh(new THREE.BoxGeometry(1.4, .05, .7), wood), cx + dx, .74, dz);
+        for (const s of [-1, 1]) put(mesh(new THREE.BoxGeometry(.04, .72, .6), darkMetal()), cx + dx + s * .66, .37, dz);
+        put(mesh(new THREE.BoxGeometry(.55, .34, .03), scr), cx + dx, 1.0, dz + .2);
+        put(mesh(new THREE.BoxGeometry(.4, .015, .14), mat('keys', { color: 0x1f2329, roughness: .7 }), 0, 0, 0, false), cx + dx, .775, dz - .08);
+        put(makeChair(0x334155), cx + dx, 0, dz - .65, 0);
+      }
+      for (let i = 0; i < 4; i++) put(mesh(new THREE.BoxGeometry(.9, 1.9, .4), mat('shelf', { color: 0x475569, roughness: .5 })), x0 + .7 + i * 1.0, .95, z1 - .3);
+      put(makePlant(), x1 - .5, 0, z1 - .5);
     } else {
-      for (let i = 0; i < Math.floor((w - .8) / .5); i++) staticG.add(mesh(new THREE.BoxGeometry(.46, 1.9, .5), mat('locker', { color: i % 2 ? 0x64748b : 0x475569, roughness: .5, metalness: .3 }), x0 + .55 + i * .5, .95, z1 - .4));
-      staticG.add(mesh(new THREE.BoxGeometry(w - 1.4, .08, .4), mat('bench', { color: 0xb07d4f }), cx, .45, cz));
+      for (let i = 0; i < Math.floor((w - .8) / .5); i++) put(mesh(new THREE.BoxGeometry(.46, 1.9, .5), mat('locker', { color: i % 2 ? 0x64748b : 0x475569, roughness: .5, metalness: .3 })), x0 + .55 + i * .5, .95, z1 - .4);
+      put(mesh(new THREE.BoxGeometry(w - 1.4, .08, .4), mat('bench', { color: 0xb07d4f })), cx, .45, cz);
     }
+    return rg;
   }
 
   function stripes(x, zz, w, d) {
@@ -1886,22 +2775,24 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   function fitCameras() {
     const b = state.bounds; if (!b) return;
     const aspect = container.clientWidth / container.clientHeight;
-    const hw = Math.max(b.w / 2, b.d / 2 * aspect), hd = hw / aspect;
+    // 2D and minimap: north (-x) is up, so the z extent is horizontal and the x extent vertical
+    const hw = Math.max(b.d / 2, b.w / 2 * aspect), hd = hw / aspect;
     ortho.left = -hw; ortho.right = hw; ortho.top = hd; ortho.bottom = -hd; ortho.updateProjectionMatrix();
     const ma = miniEl ? miniEl.clientWidth / Math.max(1, miniEl.clientHeight) : 1.5;
     const iw = (state.XW1 - state.XW0) / 2 + 3, id = (state.ZW - state.ZT) / 2 + 3;
-    const mw = Math.max(iw, id * ma), md = mw / ma;
+    const mw = Math.max(id, iw * ma), md = mw / ma;
     miniCam.left = -mw; miniCam.right = mw; miniCam.top = md; miniCam.bottom = -md; miniCam.updateProjectionMatrix();
     const cx = (state.XW0 + state.XW1) / 2, cz = (state.ZT + state.ZW) / 2;
     miniCam.position.set(cx, 120, cz); miniCam.lookAt(cx, 0, cz);
   }
+  // default view: from the production side (+x) looking north, so the screen reads like the plan (shipping on top, receiving on the left)
   function homeView() {
     const c = state.content; const cw = c.x1 - c.x0, cd = c.z1 - c.z0;
-    const target = new THREE.Vector3((c.x0 + c.x1) / 2 - cw * .03, 0, (c.z0 + c.z1) / 2 + cd * .02);
+    const target = new THREE.Vector3((c.x0 + c.x1) / 2 + cw * .04, 0, (c.z0 + c.z1) / 2 + cd * .06);
     const aspect = container.clientWidth / container.clientHeight;
     let pos;
-    if (aspect < .9) { const dist = Math.max(cw * 1.6, cd * 1.9); pos = target.clone().add(new THREE.Vector3(-dist * .1, dist * .95, dist * .55)); }
-    else { const dist = Math.max(cw * .98, cd * 1.5); pos = target.clone().add(new THREE.Vector3(-dist * .06, dist * .7, dist * .62)); }
+    if (aspect < .9) { const dist = Math.max(cw * 1.5, cd * 2.1 / Math.max(.45, aspect)); pos = target.clone().add(new THREE.Vector3(dist * .28, dist * .95, dist * .02)); }
+    else { const dist = Math.max(cw * 1.38, cd * 2.25 / Math.max(1, aspect)); pos = target.clone().add(new THREE.Vector3(dist * .6, dist * .78, dist * .03)); }
     return { target, pos };
   }
   function home(instant) {
@@ -1932,13 +2823,15 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     if (mode === '2d') { flyTo(new THREE.Vector3(x + 4, 0, aZ), null, 5); return; }
     flyTo(new THREE.Vector3(x + 6, 1.6, aZ), new THREE.Vector3(x - 4.5, 2.3, aZ + .15));
   }
+  // rooms: rr = { zMax, zMin, xDoor, depth } (door on the -x side)
   function roomView(r) {
-    const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+    if (!r) return;
+    const cx = r.xDoor + r.depth / 2, cz = (r.zMin + r.zMax) / 2;
     if (mode === '2d') { flyTo(new THREE.Vector3(cx, 0, cz), null, 7); return; }
     const portrait = container.clientWidth / container.clientHeight < .9;
-    if (portrait) { flyTo(new THREE.Vector3(cx, .6, cz), new THREE.Vector3(cx - 1.5, 9.5, r.z1 + 5.5)); return; }
-    if (r.meet && state.meeting) { const m = state.meeting; flyTo(new THREE.Vector3(m.mx + .3, .85, m.mz), new THREE.Vector3(r.x0 + .45, 3.5, r.z1 - .35)); return; }
-    flyTo(new THREE.Vector3(cx + .8, .8, cz - .4), new THREE.Vector3(r.x0 + .5, 2.9, r.z1 - .45));
+    if (portrait) { flyTo(new THREE.Vector3(cx, .6, cz), new THREE.Vector3(cx - 6, 9.5, cz)); return; }
+    if (r.meet && state.meeting) { const m = state.meeting; flyTo(new THREE.Vector3(m.center.x, .85, m.center.z), new THREE.Vector3(m.center.x - 1.2, 2.7, m.center.z + 3.9)); return; }
+    flyTo(new THREE.Vector3(cx + .6, .8, cz), new THREE.Vector3(r.xDoor - 2.2, 4.2, cz + 2.6));
   }
   function setMode(m) {
     if (m === mode) return;
@@ -1946,9 +2839,9 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     if (m === '2d') {
       camera = ortho;
       controls = new THREE.OrbitControls(ortho, renderer.domElement); setupControls(controls);
-      controls.enableRotate = false; controls.screenSpacePanning = true; controls.minZoom = .6; controls.maxZoom = 14;
+      controls.enableRotate = false; controls.screenSpacePanning = true; controls.minZoom = .6; controls.maxZoom = 14; controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI;
       const c = state.content; controls.target.set((c.x0 + c.x1) / 2, 0, (c.z0 + c.z1) / 2);
-      ortho.position.set(controls.target.x, 120, controls.target.z); ortho.zoom = 1.25; ortho.updateProjectionMatrix(); ortho.lookAt(controls.target);
+      ortho.position.set(controls.target.x, 120, controls.target.z); ortho.zoom = 1; ortho.updateProjectionMatrix(); ortho.lookAt(controls.target);
       controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
       controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
     } else {
@@ -1960,7 +2853,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   }
   function nav(cmd) {
     const off = camera.position.clone().sub(controls.target);
-    const fwd = new THREE.Vector3(-off.x, 0, -off.z).normalize(); if (mode === '2d') fwd.set(0, 0, -1);
+    const fwd = new THREE.Vector3(-off.x, 0, -off.z).normalize(); if (mode === '2d') fwd.set(-1, 0, 0);
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const step = mode === '2d' ? 10 / ortho.zoom : Math.max(4, off.length() * .22);
     const t = controls.target.clone();
@@ -1984,7 +2877,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   function applyKeys(dt) {
     if (!keys.size) return;
     const off = camera.position.clone().sub(controls.target);
-    const fwd = new THREE.Vector3(-off.x, 0, -off.z).normalize(); if (mode === '2d') fwd.set(0, 0, -1);
+    const fwd = new THREE.Vector3(-off.x, 0, -off.z).normalize(); if (mode === '2d') fwd.set(-1, 0, 0);
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const sp = (mode === '2d' ? 30 / ortho.zoom : Math.max(8, off.length() * .9)) * dt;
     const mv = new THREE.Vector3();
@@ -2085,6 +2978,37 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     onSelect && onSelect({ kind: 'object', info });
   }
   function deselect() { selBox.visible = false; objHelper.visible = false; state.selected = null; showLabelFor(null); state.follow = null; }
+
+  // ---------- action buttons for whatever is selected ----------
+  function actionsFor(sel) {
+    if (!sel) return [];
+    const out = [];
+    if (sel.kind === 'object' && sel.info) {
+      const info = sel.info;
+      const acts = typeof info.actions === 'function' ? info.actions() : (info.actions || []);
+      out.push(...acts);
+      if (info.machine) { const k = info.machine, on = !state.stopped[k]; out.push({ id: 'machine', label: on ? 'Parar' : 'Ligar', tone: on ? 'stop' : 'go', run: () => toggleMachine(k, info.title) }); }
+      if (info.follow && state.selected && state.selected.obj) { const o = state.selected.obj; out.push({ id: 'follow', label: state.follow ? 'Parar de seguir' : 'Seguir com a câmera', run: () => { if (state.follow) state.follow = null; else setFollow(o); } }); }
+    } else if (sel.kind === 'agent') {
+      const a = sel.agent;
+      out.push({ id: 'follow', label: state.follow && state.follow.mesh === a.mesh ? 'Parar de seguir' : 'Seguir com a câmera', run: () => { if (state.follow && state.follow.mesh === a.mesh) state.follow = null; else selectAgent(a, true); } });
+      if (a.kind === 'boss') out.push({ id: 'room', label: 'Ver a sala de reunião', run: () => { state.follow = null; roomView(state.meetingRoom); } });
+      if (a.kind === 'worker' && a.stations && a.stations[0]) out.push({ id: 'aisle', label: 'Ver o corredor dele', run: () => { const st = a.stations.slice().sort((p, q) => Math.abs(p.z - a.mesh.position.z) - Math.abs(q.z - a.mesh.position.z))[0]; state.follow = null; aisleView(st.a.z, 1); } });
+      if (a.kind === 'forklift') { const k = 'veh:Téo', on = !state.stopped[k]; out.push({ id: 'machine', label: on ? 'Parar a empilhadeira' : 'Ligar a empilhadeira', tone: on ? 'stop' : 'go', run: () => toggleMachine(k, 'Empilhadeira do Téo') }); }
+    } else if (sel.kind === 'product' && sel.product) {
+      const p = sel.product;
+      if (state.slots.get(p.id)) out.push({ id: 'pick1', label: 'Separar 1 caixa agora', tone: 'go', run: () => { shipProduct(p, 1); logEvent('pedido', `Pedido manual: 1 caixa de ${shortN(p.name)} vai para a expedição`); } });
+      if (state.slots.get(p.id)) out.push({ id: 'locate', label: 'Mostrar na prateleira', run: () => selectProduct(p.id, true) });
+    }
+    return out;
+  }
+  function runAction(sel, id) { const a = actionsFor(sel).find(x => x.id === id); if (a) { a.run(); return true; } return false; }
+  function shipProduct(p, qty = 1) {
+    const s = state.slots.get(p.id); if (!s) return false;
+    const st = state.stations.find(x => Math.abs(x.a.z - s.aisleZ) < .1); if (!st) return false;
+    for (let i = 0; i < Math.min(qty, 6); i++) state.shipQ.push({ st, p });
+    highlightBlink(s); return true;
+  }
   // ---------- Agents ----------
   const tmpV = new THREE.Vector3();
   function showLabelFor(agent) {
@@ -2140,9 +3064,9 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     const here = sts.slice().sort((p, q) => Math.abs(p.z - a.mesh.position.z) - Math.abs(q.z - a.mesh.position.z));
     const st = here.find(s => s.state === 'pick' && !s.claimed);
     if (!st) {
-      const next = here.find(s => s.state === 'out') || here[0];
+      const next = here.find(s => s.state === 'out' || s.state === 'incoming') || here[0];
       if (a.mesh.position.distanceTo(next.pickPos) > .05) a.queue.push({ walk: [next.pickPos.clone()], task: `Indo para a estação ${nn(next.a.no)}` });
-      a.queue.push({ wait: .8, face: Math.PI / 2, task: 'Aguardando o transelevador trazer o palete' });
+      a.queue.push({ wait: .8, face: Math.PI / 2, pose: 'stand', task: next.state === 'out' ? 'Esperando o palete chegar na estação' : 'Aguardando o transelevador trazer o palete' });
       return;
     }
     st.claimed = true;
@@ -2150,42 +3074,45 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     if (a.mesh.position.distanceTo(st.pickPos) > .05) a.queue.push({ walk: [st.pickPos.clone()], task: `Indo para a estação ${nn(st.a.no)}` });
     for (let i = 0; i < n; i++) {
       a.queue.push(
-        { wait: 1.6, task: `Separando ${i + 1} de ${n} caixas de ${shortName(p.name)}`, face: Math.PI / 2, reach: 1, end: () => { carryProduct(a, p); state.picked++; st.picked = i + 1; } },
+        { wait: 1.7, task: `Separando ${i + 1} de ${n} caixas de ${shortName(p.name)}`, face: Math.PI / 2, pose: 'pick', end: () => { carryProduct(a, p); state.picked++; st.picked = i + 1; st.takeCase(); } },
         { walk: [st.putPos.clone()], task: 'Levando a caixa para a esteira' },
-        { face: -Math.PI / 2, wait: .7, until: () => startFree(st.beltStart), task: 'Colocando a caixa na esteira', end: () => { carryProduct(a, null); flowBox(st.path, p); } },
+        { face: -Math.PI / 2, wait: .8, pose: 'place', until: () => startFree(st.beltStart), task: 'Colocando a caixa na esteira', end: () => { carryProduct(a, null); flowBox(st.path, p); } },
         { walk: [st.pickPos.clone()], task: i < n - 1 ? 'Voltando ao palete' : 'Liberando o palete' },
       );
     }
-    a.queue.push({ wait: .4, face: Math.PI / 2, task: 'Liberando o palete para voltar à prateleira', end: () => { st.claimed = false; st.state = 'back'; } });
+    a.queue.push({ wait: .4, face: Math.PI / 2, pose: 'stand', task: 'Liberando o palete para voltar à prateleira', end: () => {
+      st.claimed = false; st.state = 'back';
+      logEvent('saida', `${a.name} separou ${n} ${n > 1 ? 'caixas' : 'caixa'} de ${shortName(p.name)} (estação ${nn(st.a.no)})`);
+    } });
   }
 
   const TOPICS = {
-    CW: ['metas do mês', 'novas clínicas parceiras', 'preços e promoções', 'lançamentos de produtos', 'resultado do dia'],
+    CW: ['metas da semana', 'novas clínicas parceiras', 'preços e promoções', 'lançamentos de produtos', 'resultado do dia'],
     IK: ['pedidos do dia', 'reposição do estoque', 'entregas e transportadoras', 'clínicas em parceria', 'indicadores da equipe'],
   };
+  const seatOf = a => state.meeting && state.meeting.seats[a.id === 'CW' ? 1 : 4];
   function planBoss(a) {
     const m = state.meeting; if (!m) { a.queue.push({ wait: 5, task: 'Em reunião' }); return; }
     a.cycle = (a.cycle || 0) + 1;
-    const seat = m.seats[a.id === 'CW' ? 0 : 5];
+    const seat = seatOf(a);
     const topic = TOPICS[a.id][a.cycle % TOPICS[a.id].length];
-    const atSeat = a.mesh.position.distanceTo(seat.pos) < .1;
-    if (!atSeat) a.queue.push({ walk: [seat.pos.clone()], task: 'Voltando para a mesa' });
-    a.queue.push({ wait: 9 + Math.random() * 6, task: `Em reunião: ${topic}`, sit: seat });
-    const out = new THREE.Vector3(seat.pos.x, 0, seat.pos.z + (seat.yaw === 0 ? -.75 : .75));
+    if (a.mesh.position.distanceTo(seat.pos) > .1) a.queue.push({ walk: [seat.out.clone(), seat.pos.clone()], task: 'Voltando para a mesa' });
+    a.queue.push(
+      { wait: 7 + Math.random() * 4, task: `Em reunião: ${topic}`, sit: seat, pose: 'meet' },
+      { wait: 5 + Math.random() * 3, task: a.id === 'CW' ? 'Conferindo as metas no notebook' : 'Lançando pedidos no notebook', sit: seat, pose: 'type' },
+    );
     if (a.id === 'CW' && a.cycle % 3 === 0) {
-      const tvSpot = m.tv.clone();
       a.queue.push(
-        { walk: [out, new THREE.Vector3(tvSpot.x, 0, out.z), tvSpot], task: 'Indo até a TV' },
-        { wait: 7, task: 'Apresentando as metas na TV', face: -Math.PI / 2, present: true },
-        { walk: [new THREE.Vector3(tvSpot.x, 0, out.z), out, seat.pos.clone()], task: 'Voltando para a mesa' },
+        { walk: m.route(seat, 'tv'), task: 'Indo até a TV' },
+        { wait: 8, task: 'Apresentando as metas da semana na TV', face: m.tvYaw, pose: 'present' },
+        { walk: m.back(seat, 'tv'), task: 'Voltando para a mesa' },
       );
     }
     if (a.id === 'IK' && a.cycle % 4 === 0) {
-      const c = m.corner.clone();
       a.queue.push(
-        { walk: [out, new THREE.Vector3(c.x, 0, out.z), c], task: 'Indo ligar para uma clínica' },
-        { wait: 6, task: 'Ligando para uma clínica parceira', face: Math.PI, phone: true },
-        { walk: [new THREE.Vector3(c.x, 0, out.z), out, seat.pos.clone()], task: 'Voltando para a mesa' },
+        { walk: m.route(seat, 'corner'), task: 'Indo ligar para uma clínica' },
+        { wait: 7, task: 'Ligando para uma clínica parceira', face: m.cornerYaw, pose: 'phone' },
+        { walk: m.back(seat, 'corner'), task: 'Voltando para a mesa' },
       );
     }
   }
@@ -2199,76 +3126,110 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     ];
     for (const w of workers) {
       const s = SECTORS.find(x => x.id === w.sector);
-      const mesh = makePerson({ shirt: 0x1f2937, vest: C.orange, helmet: 0xf8fafc, skin: w.skin, hair: w.hair, beard: w.beard, pants: 0x27303f });
+      const mesh = makePerson({ shirt: 0x1f2937, vest: C.orange, helmet: 0xf8fafc, skin: w.skin, hair: w.hair, beard: w.beard, pants: 0x27303f, gloves: true });
       const sts = state.stations.filter(st => st.a.s.id === w.sector);
       addAgent({ id: 'w-' + w.sector, kind: 'worker', name: w.name, role: `Operador de ${s.name}`, sector: w.sector, color: s.color, initials: w.name[0],
         mesh, start: sts[0] ? sts[0].pickPos.clone() : new THREE.Vector3(state.XL, 0, 0), plan: planWorker, stations: sts });
     }
     const m = state.meeting;
-    addAgent({ id: 'CW', kind: 'boss', name: 'CW', role: 'Chefe · sócio', color: '#0ea5e9', initials: 'CW', mesh: makePerson({ boss: true, shirt: 0x0f172a, pants: 0x111827, skin: SKINS[1], hair: 0x1a1a1a, tie: 0x0ea5e9, tablet: true }), start: m ? m.seats[0].pos.clone() : new THREE.Vector3(), plan: planBoss });
-    addAgent({ id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), start: m ? m.seats[5].pos.clone() : new THREE.Vector3(), plan: planBoss });
+    const cw = { id: 'CW', kind: 'boss', name: 'CW', role: 'Chefe · sócio', color: '#0ea5e9', initials: 'CW', mesh: makePerson({ boss: true, shirt: 0x0f172a, pants: 0x111827, skin: SKINS[1], hair: 0x1a1a1a, tie: 0x0ea5e9 }), plan: planBoss };
+    const ik = { id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), plan: planBoss };
+    for (const b of [cw, ik]) { const s = seatOf(b); b.start = s ? s.pos.clone() : new THREE.Vector3(); addAgent(b); if (s) b.mesh.rotation.y = s.yaw; }
     const teo = state.teoMesh;
     if (teo) addAgent({ id: 'forklift', kind: 'forklift', name: 'Téo', role: 'Empilhadeira · paletização', color: '#f97316', initials: 'T', mesh: teo, start: teo.position.clone(), task: state.teoMover ? state.teoMover.task : 'Começando o turno', plan: () => {} });
   }
 
+  // ---------- body animation: every joint eases toward the pose of the current action ----------
+  const JOINTS = [['rig', 'position', 'y'], ['hipL', 'rotation', 'x'], ['hipR', 'rotation', 'x'], ['kneeL', 'rotation', 'x'], ['kneeR', 'rotation', 'x'], ['spine', 'rotation', 'x'], ['spine', 'rotation', 'y'], ['shL', 'rotation', 'x'], ['shR', 'rotation', 'x'], ['shL', 'rotation', 'z'], ['shR', 'rotation', 'z'], ['elL', 'rotation', 'x'], ['elR', 'rotation', 'x'], ['head', 'rotation', 'x'], ['head', 'rotation', 'y'], ['handL', 'rotation', 'x'], ['handR', 'rotation', 'x']];
+  function bodyTargets(a, pose, k, walkT) {
+    const T = { rig: 0, hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, spineX: .02, spineY: 0, shL: .05, shR: .05, shLz: -.07, shRz: .07, elL: -.18, elR: -.18, headX: 0, headY: 0, handL: 0, handR: 0 };
+    const carry = a.mesh.userData.parts.carry.visible;
+    const id = a.id === 'IK' ? 1.7 : a.id === 'CW' ? .4 : (a.walkT0 || 0);
+    if (pose === 'walk') {
+      const sw = Math.sin(walkT);
+      T.hipL = sw * .48; T.hipR = -sw * .48;
+      T.kneeL = Math.max(0, -Math.sin(walkT - .9)) * .85 + .06; T.kneeR = Math.max(0, Math.sin(walkT - .9)) * .85 + .06;
+      T.rig = Math.abs(Math.cos(walkT)) * .028 - .012; T.spineY = sw * .07; T.spineX = .05;
+      if (carry) { T.shL = T.shR = -.78; T.elL = T.elR = -.9; T.shLz = .12; T.shRz = -.12; }
+      else { T.shL = -sw * .55; T.shR = sw * .55; T.elL = -.3 - Math.max(0, -sw) * .3; T.elR = -.3 - Math.max(0, sw) * .3; }
+      T.headY = -sw * .04;
+    } else if (pose === 'sit' || pose === 'meet' || pose === 'type') {
+      T.rig = -.4; T.hipL = T.hipR = -1.5; T.kneeL = T.kneeR = 1.45; T.spineX = .1;
+      if (pose === 'type') {
+        T.shL = T.shR = -1.0; T.elL = T.elR = -.45; T.shLz = .1; T.shRz = -.1;
+        T.handL = .25 + Math.max(0, Math.sin(k * 9 + id)) * .25; T.handR = .25 + Math.max(0, Math.sin(k * 9 + id + 1.6)) * .25;
+        T.headX = .28 + Math.sin(k * .9) * .04; T.headY = Math.sin(k * .5 + id) * .12; T.spineX = .16;
+      } else {
+        // conversation: one talks with the hands while the other listens and nods
+        const talking = Math.floor(state.simT / 6 + id * 1.3) % 2 === 0;
+        T.shL = -.55; T.elL = -1.0; T.shLz = .16; T.handL = .3;
+        if (talking) {
+          T.shR = -.7 + Math.sin(k * 2.3 + id) * .22; T.elR = -1.25 + Math.sin(k * 3.1) * .25; T.shRz = -.05 + Math.sin(k * 1.7) * .12;
+          T.headY = Math.sin(k * .8 + id) * .2; T.headX = Math.sin(k * 2.2) * .05; T.spineX = .14 + Math.sin(k * .6) * .05;
+        } else {
+          T.shR = -.6; T.elR = -1.05; T.shRz = -.16; T.handR = .3;
+          T.headX = .04 + Math.max(0, Math.sin(k * 2.6)) * .12; T.headY = Math.sin(k * .3 + id) * .08; T.spineX = -.02;
+        }
+      }
+    } else if (pose === 'pick') {
+      const w = Math.sin(k * 4.2);
+      T.spineX = .52 + w * .06; T.hipL = T.hipR = -.32; T.kneeL = T.kneeR = .42; T.rig = -.06;
+      T.shL = T.shR = -1.05 - w * .12; T.elL = T.elR = -.28; T.shLz = .14; T.shRz = -.14; T.headX = .3;
+    } else if (pose === 'place') {
+      T.spineX = .34; T.hipL = T.hipR = -.15; T.kneeL = T.kneeR = .2; T.rig = -.03;
+      T.shL = T.shR = -.95; T.elL = T.elR = -.55; T.shLz = .12; T.shRz = -.12; T.headX = .3;
+    } else if (pose === 'present') {
+      T.shR = -1.55 + Math.sin(k * 1.4) * .18; T.shRz = .35 + Math.sin(k * .9) * .1; T.elR = -.15;
+      T.shL = -.35; T.elL = -.9; T.shLz = .1;
+      T.headY = Math.sin(k * .7) * .55; T.spineY = Math.sin(k * .7) * .12;
+    } else if (pose === 'phone') {
+      T.shR = -.55; T.shRz = .62; T.elR = -2.35; T.handR = -.3;
+      T.shL = -.2 + Math.sin(k * 1.3) * .25; T.elL = -.5 - Math.max(0, Math.sin(k * 1.3)) * .5; T.headY = Math.sin(k * .4) * .4; T.headX = .05;
+      T.hipL = Math.sin(k * .5) * .06; T.hipR = -T.hipL;
+    } else {
+      // standing still: small weight shifts and the head looks around
+      if (carry) { T.shL = T.shR = -.78; T.elL = T.elR = -.9; T.shLz = .12; T.shRz = -.12; }
+      T.hipL = Math.sin(k * .7 + id) * .05; T.hipR = -T.hipL; T.spineY = Math.sin(k * .45 + id) * .05;
+      T.headY = Math.sin(k * .5 + id * 2) * .35; T.headX = Math.sin(k * .8) * .05;
+    }
+    return T;
+  }
+  function applyBody(a, T, dt, snap) {
+    const P = a.mesh.userData.parts, f = snap ? 1 : 1 - Math.exp(-dt * 9);
+    const v = [T.rig, T.hipL, T.hipR, T.kneeL, T.kneeR, T.spineX, T.spineY, T.shL, T.shR, T.shLz, T.shRz, T.elL, T.elR, T.headX, T.headY, T.handL, T.handR];
+    JOINTS.forEach(([part, prop, ax], i) => { const o = P[part][prop]; o[ax] += (v[i] - o[ax]) * f; });
+  }
+
   function updateAgent(a, dt) {
     if (a.kind === 'forklift') return; // driven by its pallet mover
+    if (state.drillT > 0 && a.kind === 'worker') { setTask(a, 'Evacuação simulada: máquinas paradas, aguardando liberação'); applyBody(a, bodyTargets(a, 'stand', state.simT, 0), dt); return; }
     if (!a.queue.length) a.plan(a);
     const step = a.queue[0]; if (!step) return;
     if (step.task && a.task !== step.task) setTask(a, step.task);
-    const P = a.mesh.userData.parts;
     if (step.walk) {
-      if (a.sitting) { a.sitting = false; if (P.rig) poseSit(a.mesh, 0); }
+      a.sitting = false;
       if (!step.walk.length) { step.after && step.after(); a.queue.shift(); return; }
       const target = step.walk[0];
       tmpV.subVectors(target, a.mesh.position); tmpV.y = 0;
-      const d = tmpV.length(), v = 1.3 * dt;
-      if (d <= v) { a.mesh.position.copy(target); step.walk.shift(); }
+      const d = tmpV.length(), v = 1.25 * dt;
+      if (d <= v) { a.mesh.position.copy(target); a.mesh.position.y = 0; step.walk.shift(); }
       else {
         a.mesh.position.addScaledVector(tmpV.normalize(), v);
         a.mesh.rotation.y = lerpAngle(a.mesh.rotation.y, Math.atan2(tmpV.x, tmpV.z), Math.min(1, dt * 9));
       }
-      a.walkT += dt * 7.5;
-      const sw = Math.sin(a.walkT) * .5;
-      P.hipL.rotation.x = sw; P.hipR.rotation.x = -sw;
-      P.kneeL.rotation.x = Math.max(0, -Math.sin(a.walkT - .6)) * .7; P.kneeR.rotation.x = Math.max(0, Math.sin(a.walkT - .6)) * .7;
-      P.rig.position.y = Math.abs(Math.cos(a.walkT)) * .025;
-      const carrying = P.carry.visible;
-      P.shL.rotation.x = carrying ? -1.1 : -sw * .7; P.shR.rotation.x = carrying ? -1.1 : sw * .7;
-      P.elL.rotation.x = carrying ? -.5 : -.25; P.elR.rotation.x = carrying ? -.5 : -.25;
-      P.head.rotation.y *= .9;
-    } else {
-      if (step.t === undefined) {
-        step.t = 0; step.start && step.start();
-        if (step.sit) { a.mesh.position.copy(step.sit.pos); a.mesh.rotation.y = step.sit.yaw; a.sitting = true; poseSit(a.mesh, 1); }
-      }
-      if (step.face !== undefined) a.mesh.rotation.y = lerpAngle(a.mesh.rotation.y, step.face, Math.min(1, dt * 6));
-      if (!step.until || step.until()) step.t += dt;
-      if (a.sitting) {
-        const k = step.t;
-        P.shR.rotation.x = -.75 + Math.sin(k * 2.1) * .3 * (Math.sin(k * .7) > 0 ? 1 : .2);
-        P.shL.rotation.x = -.6 + Math.sin(k * 1.4 + 1) * .12;
-        P.elR.rotation.x = -.9; P.elL.rotation.x = -.9;
-        P.head.rotation.y = Math.sin(k * .6) * .35; P.head.rotation.x = Math.sin(k * 1.7) * .06;
-      } else {
-        P.hipL.rotation.x *= .8; P.hipR.rotation.x *= .8; P.kneeL.rotation.x *= .8; P.kneeR.rotation.x *= .8; P.rig.position.y *= .8;
-        const k = step.t;
-        if (step.present) { P.shR.rotation.x = -1.4 + Math.sin(k * 1.6) * .25; P.shR.rotation.z = .2; P.elR.rotation.x = -.2; P.shL.rotation.x = -.3; P.head.rotation.y = Math.sin(k * .8) * .5; }
-        else if (step.phone) { P.shR.rotation.x = -.4; P.shR.rotation.z = .9; P.elR.rotation.x = -2.2; P.shL.rotation.x = Math.sin(k * 1.3) * .2; }
-        else if (step.reach !== undefined && !P.carry.visible) {
-          const w = Math.sin(k * 5) * .2;
-          P.shL.rotation.x = -1.3 + w; P.shR.rotation.x = -1.3 - w; P.elL.rotation.x = P.elR.rotation.x = -.35;
-          P.head.rotation.x = .25;
-        } else {
-          P.shL.rotation.x = P.carry.visible ? -1.1 : -.25; P.shR.rotation.x = P.carry.visible ? -1.1 : -.25;
-          P.head.rotation.x *= .9;
-        }
-      }
-      if (step.t >= step.wait) {
-        step.end && step.end(); a.queue.shift();
-        P.shR.rotation.z = 0; P.shL.rotation.z = 0;
-      }
+      a.walkT += dt * 7.2;
+      applyBody(a, bodyTargets(a, 'walk', 0, a.walkT), dt);
+      return;
     }
+    let snap = false;
+    if (step.t === undefined) {
+      step.t = 0; step.start && step.start();
+      if (step.sit) { a.mesh.position.copy(step.sit.pos); a.mesh.rotation.y = step.sit.yaw; snap = !a.sitting; a.sitting = true; }
+    }
+    if (step.face !== undefined) a.mesh.rotation.y = lerpAngle(a.mesh.rotation.y, step.face, Math.min(1, dt * 6));
+    if (!step.until || step.until()) step.t += dt;
+    applyBody(a, bodyTargets(a, step.pose || (a.sitting ? 'meet' : 'stand'), state.simT, 0), dt, snap);
+    if (step.t >= step.wait) { step.end && step.end(); a.queue.shift(); }
   }
   const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
   function highlightBlink(slot) {
@@ -2278,6 +3239,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   // ---------- Conveyor flow: follow the arrows, keep distance, wait at merges, stop at the end ----------
   const FLOW_S = .62;
   function updateFlows(dt) {
+    if (halted('cases')) return;
     // orders placed from the app enter at their station belt when it is free
     for (let i = state.shipQ.length - 1; i >= 0; i--) { const q = state.shipQ[i]; if (startFree(q.st.beltStart)) { flowBox(q.st.path, q.p, true); state.shipQ.splice(i, 1); } }
     const F = state.flows, v = BELT_SPEED * dt, L = state.locks, S = FLOW_S;
@@ -2354,7 +3316,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     const h = pick(e); renderer.domElement.style.cursor = h && !(h.info && h.seeThrough) ? 'pointer' : '';
   });
   function resolveHit(h) {
-    if (h.object === boxMesh) return state.inst[h.instanceId] && !state.inst[h.instanceId].out ? { inst: state.inst[h.instanceId] } : null;
+    if (h.object === boxMesh) { const it = state.inst[h.instanceId]; return it && it.filled && !it.out ? { inst: it } : null; }
     let see = false;
     for (let p = h.object; p && p !== staticG && p !== dynamicG; p = p.parent) {
       if (p.userData.seeThrough) see = true;
@@ -2373,6 +3335,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     if (boxMesh) objs.push(boxMesh);
     for (const f of state.flows) if (f.product) objs.push(f.mesh);
     for (const a of state.agents) objs.push(a.mesh);
+    for (const g of state.dynPick) if (g.parent) objs.push(g);
     objs.push(...state.pickables);
     let fallback = null;
     for (const h of ray.intersectObjects(objs, true)) {
@@ -2411,7 +3374,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   const clock = new THREE.Clock(); let miniRect = null, fpsAcc = 0, frames = 0, agentsAcc = 0, T = 0;
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
-    renderer.setSize(w, h); labelRenderer.setSize(w, h);
+    renderer.setSize(w, h); labelRenderer.setSize(w, h); post.setSize(w, h);
     persp.aspect = w / h; persp.updateProjectionMatrix(); fitCameras();
     miniRect = miniEl && getComputedStyle(miniEl).display !== 'none' && !document.body.classList.contains('clean') ? miniEl.getBoundingClientRect() : null;
   }
@@ -2420,8 +3383,11 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   camMarker.rotation.x = -Math.PI / 2; camMarker.position.y = 14; camMarker.layers.set(1); scene.add(camMarker);
   let paused = false;
   function simulate(dt) {
+    state.simT += dt;
+    if (state.drillT > 0) { state.drillT = Math.max(0, state.drillT - dt); if (!state.drillT) logEvent('ok', 'Simulação de evacuação encerrada: máquinas liberadas'); }
     for (const a of state.agents) updateAgent(a, dt);
     updateFlows(dt);
+    updatePFlows(dt);
     for (const f of state.anim) f(T, dt);
   }
   function loop() {
@@ -2443,10 +3409,11 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     applyZoom(raw); applyKeys(raw); clampTarget();
     controls.update();
     // rollers turn the way the boxes go (capped so fast-forward never looks backwards)
-    if (state.rollTex) state.rollTex.offset.x += Math.min(.12, BELT_SPEED * raw * state.speed / (2 * Math.PI * .036));
+    if (state.rollTex && !halted('cases')) state.rollTex.offset.x += Math.min(.12, BELT_SPEED * raw * state.speed / (2 * Math.PI * .036));
     for (const f of frameAnim) f(raw);
     renderer.setViewport(0, 0, container.clientWidth, container.clientHeight); renderer.setScissorTest(false);
-    renderer.render(scene, camera); labelRenderer.render(scene, camera);
+    if (post.on) post.render(camera); else renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
     if (miniRect && miniRect.width > 0) {
       camMarker.position.set(controls.target.x, 14, controls.target.z);
       const H = container.clientHeight;
@@ -2468,13 +3435,13 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   function applyLevels() {
     const n = state.levelMax == null ? LEVELS : state.levelMax, Z = new THREE.Matrix4().makeScale(0, 0, 0);
     const bm = state.boxMesh, pm = state.palMesh; if (!bm || !pm) return;
-    state.inst.forEach((it, i) => { const show = it.level < n && !it.out; bm.setMatrixAt(i, show ? it.m : Z); pm.setMatrixAt(i, show ? it.pm : Z); });
+    state.inst.forEach((it, i) => { const show = it.filled && it.level < n && !it.out; bm.setMatrixAt(i, show ? it.m : Z); pm.setMatrixAt(i, show ? it.pm : Z); });
     bm.instanceMatrix.needsUpdate = true; pm.instanceMatrix.needsUpdate = true; bm.computeBoundingSphere(); pm.computeBoundingSphere();
   }
   return {
     async init(products, opts = {}) {
       if (opts.dayMode) state.dayMode = opts.dayMode;
-      build(products); initAgents(); resize();
+      build(products); initAgents(); flatten(scene); resize();
       const v = homeView();
       if (mode === '3d') { controls.target.copy(v.target); camera.position.copy(v.target.clone().add(new THREE.Vector3(40, 210, 190))); flyTo(v.target, v.pos, null, false, 2.8); }
       else home(true);
@@ -2483,18 +3450,21 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     rebuild(products) {
       deselect(); clearHighlights();
       [...state.flows].forEach(removeFlow); state.locks = {};
+      [...state.pflows].forEach(removeP);
       build(products);
       for (const a of state.agents) {
-        a.queue = []; a.sitting = false; if (a.mesh.userData.parts.rig) poseSit(a.mesh, 0);
+        a.queue = []; a.sitting = false;
         if (a.kind === 'worker') { a.stations = state.stations.filter(st => st.a.s.id === a.sector); if (a.stations[0]) a.mesh.position.copy(a.stations[0].pickPos); carryProduct(a, null); }
-        if (a.kind === 'boss') { if (state.meeting) a.mesh.position.copy(state.meeting.seats[a.id === 'CW' ? 0 : 5].pos); carryProduct(a, null); }
+        if (a.kind === 'boss') { const s = seatOf(a); if (s) { a.mesh.position.copy(s.pos); a.mesh.rotation.y = s.yaw; } carryProduct(a, null); }
         if (a.kind === 'forklift' && state.teoMesh && state.teoMesh.parent !== dynamicG) dynamicG.add(state.teoMesh);
       }
+      flatten(scene);
     },
     setMode, nav, home: () => { state.follow = null; home(); },
     setLevels(n) { state.levelMax = n; applyLevels(); },
     view(t, p) { state.follow = null; flyTo(new THREE.Vector3(...t), new THREE.Vector3(...p), null, true); },
     setSpeed(s) { state.speed = s; },
+    advance(sec) { const n = Math.ceil(sec / .05); for (let i = 0; i < n; i++) { T += .05; simulate(.05); } return state.simT; },
     setDayNight(m) { state.dayMode = m === 'day' ? 'day' : 'night'; applyDayNight(); },
     get dayMode() { return state.dayMode; },
     toggleLabels(on) { state.showAll = on; showLabelFor(state.labelAgent); },
@@ -2512,12 +3482,11 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     selectProduct, deselect: () => { deselect(); clearHighlights(); },
     focusAgent(id) { const a = state.agents.find(x => x.id === id); if (a) selectAgent(a, true); },
     follow(i) { const c = state.cranes[i]; if (c) selectObject(c.mesh, c.mesh.userData.info); },
-    ship(p, qty = 1) {
-      const s = state.slots.get(p.id); if (!s) return;
-      const st = state.stations.find(x => Math.abs(x.a.z - s.aisleZ) < .1); if (!st) return;
-      for (let i = 0; i < Math.min(qty, 6); i++) state.shipQ.push({ st, p });
-      highlightBlink(s);
-    },
+    ship(p, qty = 1) { return shipProduct(p, qty); },
+    actionsFor, runAction,
+    get events() { return state.events; },
+    setStopped(key, on) { state.stopped[key] = !!on; },
+    setOutlines(on) { post.on = !!on; },
     pause(v) { paused = v; if (!v) clock.getDelta(); },
     refreshMini() { resize(); },
     resize, get agents() { return state.agents; }, get state() { return state; }, get camera() { return camera; }, get canvas() { return renderer.domElement; },
