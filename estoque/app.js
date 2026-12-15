@@ -169,6 +169,7 @@ function showSelection(sel) {
       <span class="chip">${esc(o.type || 'Equipamento')}</span>
       <h3>${esc(o.title)}</h3>
       <div style="font-size:.84rem;line-height:1.45;color:#475569;margin-top:4px">${esc(o.desc || '')}</div>
+      ${o.follow ? '<span class="chip" style="margin-top:8px;background:rgba(37,99,235,.14);color:#1d4ed8">Câmera acompanhando</span>' : ''}
       ${o.status ? `<div style="margin-top:10px;font-size:.7rem;font-weight:800;letter-spacing:.12em;color:#64748b;text-transform:uppercase">Agora</div><div id="objStatus" style="font-weight:700;margin-top:3px"><span class="chip" style="background:rgba(34,197,94,.14);color:#15803d">● ${esc(o.status())}</span></div>` : ''}`;
   } else {
     cardAgent = sel.agent; renderAgentCard();
@@ -193,8 +194,8 @@ function renderAgentCard() {
 function agentPurpose(a) {
   if (a.id === 'CW') return 'Chefe e sócio. Fica na sala de reunião com o IK definindo metas, clínicas parceiras e promoções, e apresenta os resultados na TV.';
   if (a.id === 'IK') return 'Chefe e sócio. Fica na sala de reunião com o CW acompanhando pedidos, reposição e entregas, e liga para as clínicas parceiras.';
-  if (a.kind === 'forklift') return 'Pega os paletes montados pelo robô do recebimento e repõe o fim de cada corredor, para o estoque nunca acabar.';
-  return `Separa os produtos de ${SECTOR[a.sector].name} nas prateleiras e leva as caixas até a esteira que vai para as docas de expedição.`;
+  if (a.kind === 'forklift') return 'Opera a empilhadeira da paletização: leva paletes de entrada para o robô, tira os paletes prontos e organiza a área.';
+  return `Trabalha na estação de separação de ${SECTOR[a.sector].name}: o transelevador traz o palete, ele separa as caixas e coloca na esteira que vai até o caminhão.`;
 }
 function renderTeam(agents) {
   $('#teamCount').textContent = `${agents.length} pessoas`;
@@ -214,13 +215,14 @@ $('#viewBar').addEventListener('click', e => {
 });
 let dayMode = localStorage.getItem('bcEstoque.dn') === 'day' ? 'day' : 'night';
 function updateDayBtn() { const b = $('#tDay'); if (!b) return; b.classList.toggle('on', dayMode === 'day'); b.title = dayMode === 'day' ? 'Mudar para noite' : 'Mudar para dia'; b.innerHTML = dayMode === 'day' ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'; }
-$('#tLvl').onclick = () => { const p = $('#lvlPop'); p.hidden = !p.hidden; $('#tLvl').classList.toggle('on', !p.hidden || +$('#lvlRange').value < 6); };
-$('#lvlRange').oninput = e => { const n = +e.target.value; $('#lvlVal').textContent = n >= 6 ? 'Todos os níveis' : n === 0 ? 'Só o piso (sem caixas)' : `Até o nível ${n} (${(n * 1.0 + .2).toFixed(1)} m)`; if (wh) wh.setLevels(n); };
+$('#tLvl').onclick = () => { const p = $('#lvlPop'); p.hidden = !p.hidden; $('#tLvl').classList.toggle('on', !p.hidden || +$('#lvlRange').value < 10); };
+$('#tClean').onclick = () => { const on = document.body.classList.toggle('clean'); $('#tClean').classList.toggle('on', on); $('#tClean').title = on ? 'Mostrar os cards' : 'Esconder os cards para ver o mapa'; if (wh) wh.refreshMini(); };
+$('#lvlRange').oninput = e => { const n = +e.target.value; $('#lvlVal').textContent = n >= 10 ? 'Todos os níveis' : n === 0 ? 'Só o piso (sem paletes)' : `Até o nível ${n} (${(n * 1.15 + .2).toFixed(1).replace('.', ',')} m)`; if (wh) wh.setLevels(n); };
 $('#tDay').onclick = () => { dayMode = dayMode === 'day' ? 'night' : 'day'; localStorage.setItem('bcEstoque.dn', dayMode); if (wh) wh.setDayNight(dayMode); updateDayBtn(); };
 updateDayBtn();
 let labelsOn = false;
 $('#tLabels').onclick = () => { labelsOn = !labelsOn; $('#tLabels').classList.toggle('on', labelsOn); wh.toggleLabels(labelsOn); };
-const speeds = [1, 2, 4]; let si = 0;
+const speeds = [1, 2, 5, 10, 20, 50]; let si = 0;
 $('#tSpeed').onclick = () => { si = (si + 1) % speeds.length; wh.setSpeed(speeds[si]); $('#tSpeed').textContent = speeds[si] + '×'; };
 $('#navPad').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) wh.nav(b.dataset.nav); });
 $('#openSide').onclick = () => { $('#team').classList.remove('open'); $('#side').classList.toggle('open'); };
