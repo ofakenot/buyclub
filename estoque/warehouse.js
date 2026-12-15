@@ -1057,6 +1057,160 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     return geo;
   }
   function productMesh(w, h, d, p) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cardboardMat()); m.castShadow = true; return m; }
+  // ---------- auto-batching ----------
+  // Peças que não se mexem viram um único desenho por material (menos chamadas de GPU = mais FPS).
+  // Observa a cena por alguns segundos; o que ficou parado é juntado embaixo do grupo que se move
+  // (ou do galpão, se tudo for fixo). Se depois alguma peça mexer, sumir ou trocar de material,
+  // ela sai do lote na hora e volta a ser desenhada sozinha. Os originais continuam na cena (camada 2)
+  // para o clique funcionar igual.
+  const batcher = (() => {
+    const PICK = 2, OK_ATTR = new Set(['position', 'normal', 'uv']);
+    const OBR = THREE.Object3D.prototype.onBeforeRender;
+    let phase = 'off', t = 0, frames = 0;
+    let watch = new Map(), deps = new Map(), batches = new Set(), memberOf = new Map();
+    const stops = () => [staticG, dynamicG];
+    const snap = n => ({ m: Float32Array.from(n.matrix.elements), v: n.visible, p: n.parent, mat: n.material, changed: false });
+    function same(n, s) {
+      if (n.visible !== s.v || n.parent !== s.p || n.material !== s.mat) return false;
+      const e = n.matrix.elements, m = s.m;
+      for (let i = 0; i < 16; i++) if (Math.abs(e[i] - m[i]) > 1e-5) return false;
+      return true;
+    }
+    function candidate(o) {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.merged || o.userData.noMerge) return false;
+      if (Array.isArray(o.material) || !o.material || o.layers.mask !== 1 || o.renderOrder !== 0 || o.onBeforeRender !== OBR) return false;
+      if (o.customDepthMaterial || o.customDistanceMaterial) return false;
+      const g = o.geometry; if (!g || !g.attributes.position || g.morphAttributes.position || g.drawRange.count !== Infinity || g.drawRange.start !== 0) return false;
+      for (const k in g.attributes) if (!OK_ATTR.has(k)) return false;
+      const n = g.index ? g.index.count : g.attributes.position.count; if (n % 3) return false;
+      return true;
+    }
+    function chain(o) { const out = []; const S = stops(); let n = o; while (n && !S.includes(n)) { out.push(n); n = n.parent; } return n ? out : null; }
+    function start() {
+      reset(); phase = 'watch'; t = 0; frames = 0;
+      scene.updateMatrixWorld(true);
+      for (const root of stops()) root.traverse(o => {
+        if (!candidate(o)) return; const ch = chain(o); if (!ch) return;
+        for (const n of ch) if (!watch.has(n)) watch.set(n, snap(n));
+      });
+    }
+    function reset() {
+      for (const b of batches) { if (b.mesh.parent) b.mesh.parent.remove(b.mesh); b.mesh.geometry.dispose(); for (const o of b.members) o.layers.mask = 1; }
+      batches.clear(); memberOf.clear(); watch.clear(); deps.clear(); belowOf.clear(); dyn = new WeakSet(); phase = 'off';
+    }
+    function mergeGeo(list, anchor) {
+      const inv = new THREE.Matrix4().copy(anchor.matrixWorld).invert();
+      const hasN = !!list[0].geometry.attributes.normal, hasUV = !!list[0].geometry.attributes.uv;
+      let nV = 0, nI = 0;
+      for (const o of list) { const g = o.geometry; nV += g.attributes.position.count; nI += g.index ? g.index.count : g.attributes.position.count; }
+      const pos = new Float32Array(nV * 3), nor = hasN ? new Float32Array(nV * 3) : null, uv = hasUV ? new Float32Array(nV * 2) : null;
+      const idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
+      const M = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3();
+      let vo = 0, io = 0;
+      for (const o of list) {
+        const g = o.geometry, P = g.attributes.position, Nm = g.attributes.normal, U = g.attributes.uv;
+        M.multiplyMatrices(inv, o.matrixWorld); N.getNormalMatrix(M); const flip = M.determinant() < 0;
+        for (let i = 0; i < P.count; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(M); const j = (vo + i) * 3; pos[j] = v.x; pos[j + 1] = v.y; pos[j + 2] = v.z;
+          if (nor) { v.fromBufferAttribute(Nm, i).applyMatrix3(N).normalize(); nor[j] = v.x; nor[j + 1] = v.y; nor[j + 2] = v.z; }
+          if (uv) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
+        }
+        const I = g.index, cnt = I ? I.count : P.count;
+        for (let i = 0; i < cnt; i += 3) {
+          const a = I ? I.getX(i) : i, b = I ? I.getX(i + 1) : i + 1, c = I ? I.getX(i + 2) : i + 2;
+          idx[io++] = vo + a; if (flip) { idx[io++] = vo + c; idx[io++] = vo + b; } else { idx[io++] = vo + b; idx[io++] = vo + c; }
+        }
+        vo += P.count;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      if (nor) geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
+      return geo;
+    }
+    let dyn = new WeakSet(), belowOf = new Map();
+    function keyOf(o, a) { return a.id + '|' + o.material.id + '|' + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + (o.frustumCulled ? 1 : 0) + '|' + Object.keys(o.geometry.attributes).sort().join(','); }
+    // sobe até o primeiro grupo que se mexe (ou o galpão): o lote fica preso nele e anda junto
+    function anchorOf(o) {
+      const S = stops();
+      if (!watch.has(o) || dyn.has(o) || !o.visible) return null;
+      let a = o.parent; while (a && !S.includes(a) && watch.has(a) && !dyn.has(a) && a.visible) a = a.parent;
+      return a || null;
+    }
+    function group(list) {
+      const groups = new Map();
+      for (const o of list) {
+        const a = anchorOf(o); if (!a) continue;
+        const k = keyOf(o, a); let L = groups.get(k); if (!L) groups.set(k, L = { anchor: a, list: [] }); L.list.push(o);
+      }
+      for (const L of groups.values()) if (L.list.length >= 2) makeBatch(L.anchor, L.list);
+    }
+    function makeBatch(anchor, list) {
+      const o0 = list[0];
+      const mesh = new THREE.Mesh(mergeGeo(list, anchor), o0.material);
+      mesh.castShadow = o0.castShadow; mesh.receiveShadow = o0.receiveShadow; mesh.frustumCulled = o0.frustumCulled;
+      mesh.userData.merged = true; mesh.raycast = () => {}; mesh.matrixAutoUpdate = false;
+      anchor.add(mesh); mesh.updateMatrixWorld(true);
+      const b = { anchor, mesh, members: new Set(list) }; batches.add(b);
+      for (const o of list) {
+        memberOf.set(o, b); o.layers.mask = 1 << PICK;
+        const below = []; for (let n = o; n && n !== anchor; n = n.parent) below.push(n);
+        belowOf.set(o, below); for (const n of below) { let d = deps.get(n); if (!d) deps.set(n, d = new Set()); d.add(o); }
+      }
+    }
+    function build() {
+      scene.updateMatrixWorld(true);
+      for (const [n, s] of watch) if (s.changed) { dyn.add(n); watch.delete(n); }
+      const list = []; for (const root of stops()) root.traverse(o => { if (candidate(o) && watch.has(o)) list.push(o); });
+      group(list);
+      phase = 'live';
+    }
+    function rebuildBatch(b) {
+      b.mesh.geometry.dispose();
+      if (b.members.size < 2) { for (const o of b.members) { o.layers.mask = 1; memberOf.delete(o); } if (b.mesh.parent) b.mesh.parent.remove(b.mesh); batches.delete(b); return; }
+      b.mesh.geometry = mergeGeo([...b.members], b.anchor);
+    }
+    function tick(dt) {
+      if (phase === 'watch') {
+        for (const [n, s] of watch) if (!s.changed && !same(n, s)) s.changed = true;
+        t += dt; frames++;
+        if (t > 2.5 && frames > 30) build();
+        return;
+      }
+      if (phase !== 'live') return;
+      let hit = null;
+      for (const [n, s] of watch) {
+        if (same(n, s)) continue;
+        watch.delete(n); dyn.add(n);
+        const d = deps.get(n); deps.delete(n);
+        if (d) for (const o of d) (hit || (hit = new Set())).add(o);
+      }
+      if (!hit) return;
+      // o que mexeu sai do lote; o resto do objeto é juntado de novo preso na peça que se move
+      scene.updateMatrixWorld(true);
+      const dirty = new Set();
+      for (const o of hit) {
+        const b = memberOf.get(o); if (b) { b.members.delete(o); memberOf.delete(o); dirty.add(b); }
+        o.layers.mask = 1;
+        for (const n of belowOf.get(o) || []) { const d = deps.get(n); if (d) { d.delete(o); if (!d.size) deps.delete(n); } }
+        belowOf.delete(o);
+      }
+      for (const b of dirty) rebuildBatch(b);
+      group([...hit]);
+    }
+    function debug() {
+      const r = { meshes: 0, cand: 0, notWatched: 0, changed: 0, invisible: 0, batchable: 0, why: {} };
+      const S = stops();
+      for (const root of S) root.traverse(o => {
+        if (!o.isMesh || o.userData.merged) return; r.meshes++;
+        if (!candidate(o)) { const g = o.geometry; const k = o.isInstancedMesh ? 'inst' : Array.isArray(o.material) ? 'multimat' : o.layers.mask !== 1 ? 'layer' + o.layers.mask : o.renderOrder ? 'renderOrder' : o.onBeforeRender !== OBR ? 'obr' : !g.attributes.position ? 'nopos' : Object.keys(g.attributes).filter(k => !OK_ATTR.has(k)).join('+') || ('drawRange/idx' + g.drawRange.count); r.why[k] = (r.why[k] || 0) + 1; return; }
+        r.cand++;
+      });
+      return r;
+    }
+    return { start, reset, tick, debug, get stats() { let m = 0; for (const b of batches) m += b.members.size; return { phase, batches: batches.size, merged: m, watched: watch.size }; } };
+  })();
   // ---------- Build ----------
   let boxMesh = null;
   const nn = n => String(n).padStart(2, '0');
@@ -3289,7 +3443,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   }
 
   // ---------- Picking ----------
-  const ray = new THREE.Raycaster(); ray.params.Line.threshold = .02; const ndc = new THREE.Vector2(); let downAt = null;
+  const ray = new THREE.Raycaster(); ray.layers.enableAll(); ray.params.Line.threshold = .02; const ndc = new THREE.Vector2(); let downAt = null;
   renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
   renderer.domElement.addEventListener('pointerup', e => {
     if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
@@ -3382,6 +3536,11 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   const camMarker = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
   camMarker.rotation.x = -Math.PI / 2; camMarker.position.y = 14; camMarker.layers.set(1); scene.add(camMarker);
   let paused = false;
+  const mini = { rt: null, t: 99, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1) };
+  mini.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false })); mini.scene.add(mini.quad);
+  mini.ring = new THREE.Mesh(new THREE.RingGeometry(.72, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, toneMapped: false })); mini.scene.add(mini.ring);
+  mini.dot = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, depthTest: false, toneMapped: false })); mini.scene.add(mini.dot);
+  mini.ring.renderOrder = 1; mini.dot.renderOrder = 2;
   function simulate(dt) {
     state.simT += dt;
     if (state.drillT > 0) { state.drillT = Math.max(0, state.drillT - dt); if (!state.drillT) logEvent('ok', 'Simulação de evacuação encerrada: máquinas liberadas'); }
@@ -3411,17 +3570,29 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     // rollers turn the way the boxes go (capped so fast-forward never looks backwards)
     if (state.rollTex && !halted('cases')) state.rollTex.offset.x += Math.min(.12, BELT_SPEED * raw * state.speed / (2 * Math.PI * .036));
     for (const f of frameAnim) f(raw);
+    batcher.tick(raw);
     renderer.setViewport(0, 0, container.clientWidth, container.clientHeight); renderer.setScissorTest(false);
     if (post.on) post.render(camera); else renderer.render(scene, camera);
     labelRenderer.render(scene, camera);
     if (miniRect && miniRect.width > 0) {
-      camMarker.position.set(controls.target.x, 14, controls.target.z);
+      // o mapa é uma foto da planta atualizada a cada 3 s; só o marcador da câmera anda todo quadro
+      const pr = renderer.getPixelRatio(), W = Math.max(1, Math.round(miniRect.width * pr)), Hh = Math.max(1, Math.round(miniRect.height * pr));
+      if (!mini.rt || mini.rt.width !== W || mini.rt.height !== Hh) { if (mini.rt) mini.rt.dispose(); mini.rt = new THREE.WebGLRenderTarget(W, Hh, { type: post.rt.texture.type }); mini.quad.material.map = mini.rt.texture; mini.quad.material.needsUpdate = true; mini.t = 99; }
+      mini.t += real; if (mini.dm !== state.dayMode) { mini.dm = state.dayMode; mini.t = 99; }
+      if (mini.t > 3) {
+        mini.t = 0; camMarker.visible = false;
+        const sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+        renderer.setRenderTarget(mini.rt); renderer.render(scene, miniCam); renderer.setRenderTarget(null);
+        renderer.shadowMap.autoUpdate = sh; camMarker.visible = true;
+      }
+      const v = controls.target.clone().project(miniCam);
+      mini.dot.position.set(v.x, v.y, 0); mini.dot.scale.set(10 / miniRect.width, 10 / miniRect.height, 1);
+      mini.ring.position.copy(mini.dot.position); mini.ring.scale.set(16 / miniRect.width, 16 / miniRect.height, 1);
       const H = container.clientHeight;
       renderer.setScissorTest(true);
       renderer.setScissor(miniRect.left, H - miniRect.bottom, miniRect.width, miniRect.height);
       renderer.setViewport(miniRect.left, H - miniRect.bottom, miniRect.width, miniRect.height);
-      const sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
-      renderer.render(scene, miniCam); renderer.shadowMap.autoUpdate = sh;
+      renderer.render(mini.scene, mini.cam);
       renderer.setScissorTest(false);
     }
     frames++; fpsAcc += raw; agentsAcc += raw;
@@ -3441,14 +3612,14 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   return {
     async init(products, opts = {}) {
       if (opts.dayMode) state.dayMode = opts.dayMode;
-      build(products); initAgents(); flatten(scene); resize();
+      build(products); initAgents(); flatten(scene); resize(); batcher.start();
       const v = homeView();
       if (mode === '3d') { controls.target.copy(v.target); camera.position.copy(v.target.clone().add(new THREE.Vector3(40, 210, 190))); flyTo(v.target, v.pos, null, false, 2.8); }
       else home(true);
       loop();
     },
     rebuild(products) {
-      deselect(); clearHighlights();
+      deselect(); clearHighlights(); batcher.reset();
       [...state.flows].forEach(removeFlow); state.locks = {};
       [...state.pflows].forEach(removeP);
       build(products);
@@ -3458,7 +3629,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
         if (a.kind === 'boss') { const s = seatOf(a); if (s) { a.mesh.position.copy(s.pos); a.mesh.rotation.y = s.yaw; } carryProduct(a, null); }
         if (a.kind === 'forklift' && state.teoMesh && state.teoMesh.parent !== dynamicG) dynamicG.add(state.teoMesh);
       }
-      flatten(scene);
+      flatten(scene); batcher.start();
     },
     setMode, nav, home: () => { state.follow = null; home(); },
     setLevels(n) { state.levelMax = n; applyLevels(); },
@@ -3487,6 +3658,9 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     get events() { return state.events; },
     setStopped(key, on) { state.stopped[key] = !!on; },
     setOutlines(on) { post.on = !!on; },
+    get batchStats() { return batcher.stats; },
+    batchDebug() { return batcher.debug(); },
+    setBatching(on) { if (on) batcher.start(); else batcher.reset(); },
     pause(v) { paused = v; if (!v) clock.getDelta(); },
     refreshMini() { resize(); },
     resize, get agents() { return state.agents; }, get state() { return state; }, get camera() { return camera; }, get canvas() { return renderer.domElement; },
