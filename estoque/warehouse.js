@@ -2871,6 +2871,8 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     const toWorld = (x, z) => { rg.updateMatrixWorld(true); return rg.localToWorld(new THREE.Vector3(x, 0, z)); };
     const yawW = ly => ly + Math.PI / 2;
     const x0 = 0, x1 = w, z0 = 0, z1 = D, cx = w / 2, cz = D / 2;
+    const posts = state.posts || (state.posts = {});
+    const post = (key, lx, lz, ly) => { posts[key] = { pos: toWorld(lx, lz), yaw: yawW(ly), room: rr }; };
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(w, D), new THREE.MeshStandardMaterial({ color: rr.meet ? 0x8a6a4f : rr.office ? 0x6b7280 : 0x3a414c, roughness: .7 }));
     fl.rotation.x = -Math.PI / 2; fl.position.set(cx, .008, cz); rg.add(fl); fl.receiveShadow = true;
     const gl = new THREE.MeshStandardMaterial({ color: 0x9ec5ff, transparent: true, opacity: .13, roughness: .05, metalness: .1, side: THREE.DoubleSide, depthWrite: false });
@@ -2934,19 +2936,23 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
         back: (seat, where) => { const tg = where === 'tv' ? tvL : cornerL; return [toWorld(tg.x, seat.lz), seat.out.clone(), seat.pos.clone()]; },
       };
       state.meetingRoom = rr;
+      // two security guards outside the door, facing the warehouse
+      post('guard0', door - .85, -.45, Math.PI); post('guard1', door + .85, -.45, Math.PI);
     } else if (rr.name.includes('CONTROLE')) {
       const scr = mat('screen', { color: 0x0b1220, emissive: 0x1d4ed8, emissiveIntensity: .55 });
       for (const dx of [-2.2, 0, 2.2]) {
         put(mesh(new THREE.BoxGeometry(1.6, .06, .75), mat('desk', { color: 0xe5e7eb, roughness: .5 })), cx + dx, .74, z1 - 1.2);
         for (const s of [-1, 1]) put(mesh(new THREE.BoxGeometry(.05, .72, .6), darkMetal()), cx + dx + s * .75, .37, z1 - 1.2);
         for (const s of [-.42, .42]) put(mesh(new THREE.BoxGeometry(.7, .42, .04), scr), cx + dx + s, 1.12, z1 - 1.45, -s * .5);
-        put(makeChair(), cx + dx, 0, z1 - 2.0, 0);
+        put(makeChair(), cx + dx, 0, z1 - 2.0, 0); post('control' + Math.round(dx / 2.2 + 1), cx + dx, z1 - 2.0, 0);
       }
       put(mesh(new THREE.BoxGeometry(w - 1.2, 1.3, .05), mat('vwall', { color: 0x0b1220, emissive: 0x0e7490, emissiveIntensity: .45 })), cx, 1.7, z1 - .25);
       put(mesh(new THREE.BoxGeometry(.7, 2, .9), darkMetal()), x0 + .55, 1, z0 + 1.6);
     } else if (rr.office) {
       const scr = mat('screen', { color: 0x0b1220, emissive: 0x1d4ed8, emissiveIntensity: .55 });
+      let di = 0;
       for (const [dx, dz] of [[-2.2, 2.2], [0, 2.2], [2.2, 2.2], [-2.2, 4.7], [0, 4.7], [2.2, 4.7]]) {
+        post('office' + di++, cx + dx, dz - .65, 0);
         put(mesh(new THREE.BoxGeometry(1.4, .05, .7), wood), cx + dx, .74, dz);
         for (const s of [-1, 1]) put(mesh(new THREE.BoxGeometry(.04, .72, .6), darkMetal()), cx + dx + s * .66, .37, dz);
         put(mesh(new THREE.BoxGeometry(.55, .34, .03), scr), cx + dx, 1.0, dz + .2);
@@ -3189,6 +3195,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     } else if (sel.kind === 'agent') {
       const a = sel.agent;
       out.push({ id: 'follow', label: state.follow && state.follow.mesh === a.mesh ? 'Parar de seguir' : 'Seguir com a câmera', run: () => { if (state.follow && state.follow.mesh === a.mesh) state.follow = null; else selectAgent(a, true); } });
+      if ((a.kind === 'staff' || a.kind === 'guard') && state.posts && state.posts[a.post]) { const rm = state.posts[a.post].room; out.push({ id: 'room', label: a.kind === 'guard' ? 'Ver a sala de reunião' : 'Ver a sala dele', run: () => { state.follow = null; roomView(a.kind === 'guard' ? state.meetingRoom : rm); } }); }
       if (a.kind === 'boss') out.push({ id: 'room', label: 'Ver a sala de reunião', run: () => { state.follow = null; roomView(state.meetingRoom); } });
       if (a.kind === 'worker' && a.stations && a.stations[0]) out.push({ id: 'aisle', label: 'Ver o corredor dele', run: () => { const st = a.stations.slice().sort((p, q) => Math.abs(p.z - a.mesh.position.z) - Math.abs(q.z - a.mesh.position.z))[0]; state.follow = null; aisleView(st.a.z, 1); } });
       if (a.kind === 'forklift') { const k = 'veh:Téo', on = !state.stopped[k]; out.push({ id: 'machine', label: on ? 'Parar a empilhadeira' : 'Ligar a empilhadeira', tone: on ? 'stop' : 'go', run: () => toggleMachine(k, 'Empilhadeira do Téo') }); }
@@ -3314,6 +3321,40 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     }
   }
 
+
+  // ---------- office, control room and security staff ----------
+  const STAFF = [
+    { post: 'office0', id: 's-carla', name: 'Carla', role: 'Financeiro', place: 'Escritório', color: '#14b8a6', shirt: 0x7c3aed, skin: SKINS[4], hair: 0x5b3a1e, tasks: ['Conferindo os pagamentos do Mercado Pago', 'Lançando notas no financeiro', 'Conciliando o caixa do dia'], call: 'Falando com o banco', purpose: 'Cuida do financeiro: confere pagamentos, notas e o caixa do dia.' },
+    { post: 'office1', id: 's-rafael', name: 'Rafael', role: 'Pedidos', place: 'Escritório', color: '#6366f1', shirt: 0x0e7490, skin: SKINS[2], hair: 0x111111, tasks: ['Separando os pedidos do site', 'Gerando etiquetas de envio', 'Conferindo pedidos pagos'], call: 'Confirmando um pedido com o cliente', purpose: 'Recebe os pedidos do site e libera a separação e as etiquetas de envio.' },
+    { post: 'office3', id: 's-juliana', name: 'Juliana', role: 'Atendimento às clínicas', place: 'Escritório', color: '#ec4899', shirt: 0xbe185d, skin: SKINS[0], hair: 0x2b1a0e, tasks: ['Respondendo clínicas no WhatsApp', 'Enviando tabela de preços', 'Cadastrando uma clínica nova'], call: 'Em ligação com uma clínica parceira', purpose: 'Atende as clínicas parceiras: dúvidas, tabelas de preço e novos cadastros.' },
+    { post: 'office5', id: 's-felipe', name: 'Felipe', role: 'Notas fiscais', place: 'Escritório', color: '#f97316', shirt: 0x334155, skin: SKINS[1], hair: 0x3b2314, beard: true, tasks: ['Emitindo notas fiscais', 'Conferindo o estoque no sistema', 'Arquivando documentos'], call: 'Falando com a contabilidade', purpose: 'Emite as notas fiscais e confere o estoque no sistema.' },
+    { post: 'control0', id: 's-marcos', name: 'Marcos', role: 'Controle das máquinas', place: 'Sala de controle', color: '#0ea5e9', shirt: 0x1e3a8a, skin: SKINS[3], hair: 0x111111, tasks: ['Monitorando os transelevadores', 'Acompanhando as esteiras', 'Checando alarmes das máquinas'], call: 'Falando com a manutenção', purpose: 'Monitora transelevadores, esteiras e robôs pelas telas da sala de controle.' },
+    { post: 'control1', id: 's-patricia', name: 'Patrícia', role: 'Controle das docas', place: 'Sala de controle', color: '#22c55e', shirt: 0x166534, skin: SKINS[0], hair: 0x111111, tasks: ['Agendando caminhões nas docas', 'Acompanhando o carregamento', 'Atualizando o painel de entregas'], call: 'Falando com a transportadora', purpose: 'Agenda os caminhões e acompanha o carregamento nas docas.' },
+    { post: 'control2', id: 's-gustavo', name: 'Gustavo', role: 'Câmeras e segurança', place: 'Sala de controle', color: '#a855f7', shirt: 0x1f2937, skin: SKINS[1], hair: 0x2b1a0e, tasks: ['Olhando as câmeras do galpão', 'Conferindo o acesso das portas', 'Revisando a ronda da noite'], call: 'Falando com os seguranças pelo rádio', purpose: 'Acompanha as câmeras e o controle de acesso do galpão.' },
+    { post: 'guard0', id: 'g-roberto', name: 'Roberto', role: 'Segurança', place: 'Porta da sala de reunião', color: '#64748b', guard: true, skin: SKINS[3], hair: 0x111111, purpose: 'Segurança na porta da sala de reunião do CW e do IK: controla quem entra.' },
+    { post: 'guard1', id: 'g-sergio', name: 'Sérgio', role: 'Segurança', place: 'Porta da sala de reunião', color: '#475569', guard: true, skin: SKINS[1], hair: 0x1a1a1a, beard: true, purpose: 'Segurança na porta da sala de reunião do CW e do IK: controla quem entra.' },
+  ];
+  function planStaff(a) {
+    const p = state.posts && state.posts[a.post]; if (!p) { a.queue.push({ wait: 5, task: 'Trabalhando' }); return; }
+    a.cycle = (a.cycle || 0) + 1;
+    if (a.kind === 'guard') {
+      a.queue.push({ wait: 9 + Math.random() * 5, task: 'De guarda na porta da sala de reunião', start: () => { a.mesh.position.copy(p.pos); }, face: p.yaw, pose: 'guard' });
+      if (a.cycle % 3 === 0) a.queue.push({ wait: 5, task: 'Falando no rádio com a sala de controle', face: p.yaw, pose: 'phone' });
+      return;
+    }
+    a.queue.push({ wait: 12 + Math.random() * 8, task: a.tasks[a.cycle % a.tasks.length], sit: p, pose: 'type' });
+    if (a.cycle % 3 === 0) a.queue.push({ wait: 6 + Math.random() * 3, task: a.call, sit: p, pose: 'meet' });
+  }
+  function addStaff() {
+    for (const s of STAFF) {
+      const p = state.posts && state.posts[s.post]; if (!p) continue;
+      const mesh = s.guard
+        ? makePerson({ boss: true, shirt: 0x0b0d10, pants: 0x0b0d10, shoes: 0x050505, tie: 0x0b0d10, skin: s.skin, hair: s.hair, beard: s.beard })
+        : makePerson({ shirt: s.shirt, pants: 0x1f2937, skin: s.skin, hair: s.hair, beard: s.beard });
+      const a = { ...s, kind: s.guard ? 'guard' : 'staff', initials: s.name[0], idSeed: STAFF.indexOf(s) * 1.37, mesh, start: p.pos.clone(), plan: planStaff };
+      addAgent(a); mesh.rotation.y = p.yaw;
+    }
+  }
   function initAgents() {
     const workers = [
       { name: 'Lucas', sector: 'pep', skin: SKINS[0], hair: 0x3b2314 },
@@ -3332,6 +3373,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     const cw = { id: 'CW', kind: 'boss', name: 'CW', role: 'Chefe · sócio', color: '#0ea5e9', initials: 'CW', mesh: makePerson({ boss: true, shirt: 0x0f172a, pants: 0x111827, skin: SKINS[1], hair: 0x1a1a1a, tie: 0x0ea5e9 }), plan: planBoss };
     const ik = { id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), plan: planBoss };
     for (const b of [cw, ik]) { const s = seatOf(b); b.start = s ? s.pos.clone() : new THREE.Vector3(); addAgent(b); if (s) b.mesh.rotation.y = s.yaw; }
+    addStaff();
     const teo = state.teoMesh;
     if (teo) addAgent({ id: 'forklift', kind: 'forklift', name: 'Téo', role: 'Empilhadeira · paletização', color: '#f97316', initials: 'T', mesh: teo, start: teo.position.clone(), task: state.teoMover ? state.teoMover.task : 'Começando o turno', plan: () => {} });
   }
@@ -3341,7 +3383,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   function bodyTargets(a, pose, k, walkT) {
     const T = { rig: 0, hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, spineX: .02, spineY: 0, shL: .05, shR: .05, shLz: -.07, shRz: .07, elL: -.18, elR: -.18, headX: 0, headY: 0, handL: 0, handR: 0 };
     const carry = a.mesh.userData.parts.carry.visible;
-    const id = a.id === 'IK' ? 1.7 : a.id === 'CW' ? .4 : (a.walkT0 || 0);
+    const id = a.id === 'IK' ? 1.7 : a.id === 'CW' ? .4 : (a.walkT0 || a.idSeed || 0);
     if (pose === 'walk') {
       const sw = Math.sin(walkT);
       T.hipL = sw * .48; T.hipR = -sw * .48;
@@ -3379,6 +3421,9 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       T.shR = -1.55 + Math.sin(k * 1.4) * .18; T.shRz = .35 + Math.sin(k * .9) * .1; T.elR = -.15;
       T.shL = -.35; T.elL = -.9; T.shLz = .1;
       T.headY = Math.sin(k * .7) * .55; T.spineY = Math.sin(k * .7) * .12;
+    } else if (pose === 'guard') {
+      T.shL = T.shR = -.28; T.elL = T.elR = -1.1; T.shLz = .3; T.shRz = -.3; T.hipL = -.04; T.hipR = .04;
+      T.headY = Math.sin(k * .35 + id) * .5; T.headX = -.03; T.spineX = -.02;
     } else if (pose === 'phone') {
       T.shR = -.55; T.shRz = .62; T.elR = -2.35; T.handR = -.3;
       T.shL = -.2 + Math.sin(k * 1.3) * .25; T.elL = -.5 - Math.max(0, Math.sin(k * 1.3)) * .5; T.headY = Math.sin(k * .4) * .4; T.headX = .05;
@@ -3673,6 +3718,7 @@ function soften(root) { const seen = new Set(); root.traverse(o => { const ms = 
         a.queue = []; a.sitting = false;
         if (a.kind === 'worker') { a.stations = state.stations.filter(st => st.a.s.id === a.sector); if (a.stations[0]) a.mesh.position.copy(a.stations[0].pickPos); carryProduct(a, null); }
         if (a.kind === 'boss') { const s = seatOf(a); if (s) { a.mesh.position.copy(s.pos); a.mesh.rotation.y = s.yaw; } carryProduct(a, null); }
+        if ((a.kind === 'staff' || a.kind === 'guard') && state.posts && state.posts[a.post]) { const p = state.posts[a.post]; a.mesh.position.copy(p.pos); a.mesh.rotation.y = p.yaw; }
         if (a.kind === 'forklift' && state.teoMesh && state.teoMesh.parent !== dynamicG) dynamicG.add(state.teoMesh);
       }
       soften(scene); flatten(scene); batcher.start();

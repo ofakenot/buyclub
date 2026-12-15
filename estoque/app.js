@@ -235,6 +235,7 @@ function liveOf(sel) {
     const a = sel.agent, k = [];
     if (a.kind === 'worker') { const sts = a.stations || []; k.push(['Separadas hoje', num(sts.reduce((t, s) => t + (s.total || 0), 0))], ['Estações', sts.length]); }
     else if (a.kind === 'boss') k.push(['Local', 'Sala de reunião'], ['Sócio', a.id === 'CW' ? 'IK' : 'CW']);
+    else if (a.kind === 'staff' || a.kind === 'guard') k.push(['Local', a.place], ['Função', a.role]);
     else if (S.teoMover) k.push(['Viagens', S.teoMover.trips || 0], ['Distância', `${Math.round(S.teoMover.dist || 0)} m`]);
     return { status: 'Agora: ' + a.task, kpis: k };
   }
@@ -269,6 +270,7 @@ $('#card').addEventListener('click', e => {
 function agentPurpose(a) {
   if (a.id === 'CW') return 'Chefe e sócio. Fica na sala de reunião com o IK definindo metas, clínicas parceiras e promoções. De vez em quando levanta e apresenta os números na TV.';
   if (a.id === 'IK') return 'Chefe e sócio. Fica na sala de reunião com o CW acompanhando pedidos, reposição e entregas, e atende ligações das clínicas parceiras.';
+  if (a.purpose) return a.purpose;
   if (a.kind === 'forklift') return 'Opera a empilhadeira da célula de paletização: leva paletes de entrada para o robô, tira os paletes prontos e organiza a área.';
   return `Trabalha nas estações de separação de ${SECTOR[a.sector].name}: o transelevador traz o palete até a estação, ele separa as caixas e coloca na esteira que vai para as docas.`;
 }
