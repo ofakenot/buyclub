@@ -10,7 +10,7 @@ const BELT_Y = .82, BELT_SPEED = .8;
 // paleta única: aço claro, azul Buy Club, grafite, amarelo de segurança e papelão
 const C = { steel: 0xdfe3e8, steel2: 0xb9c0c9, blue: 0x2563eb, dark: 0x1f2329, safety: 0xf5b80f, orange: 0xf59e0b, white: 0xf3f5f7 };
 const CARDBOARD = 0xc79a62;
-const FILL = .22; // ocupação das prateleiras: bem menos caixas que a referência
+const FILL = .7; // ocupação das prateleiras: volume parecido com a referência
 const BAYS = 24; // vãos por fileira
 // corredores por setor (14 no total, como a planta de referência); Coreanos tem mais produtos
 const AISLES_OF = { pep: 4, kor: 5, cos: 2, perf: 3 };
@@ -108,6 +108,18 @@ function drawBoxFront(g, W, H, p, sector, img) {
   g.fillText(brand, W / 2, 26 + lh - 22);
 }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+// etiqueta do palete: papel branco, foto do produto e a marca embaixo
+function drawTag(g, W, H, p, sector, img) {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = sector.color || '#2563eb'; g.fillRect(0, 0, W, 14);
+  if (img) { const s = Math.min((W - 24) / img.width, (H - 70) / img.height); const w = img.width * s, h = img.height * s; g.drawImage(img, (W - w) / 2, 20 + (H - 70 - h) / 2, w, h); }
+  else { g.fillStyle = '#e2e8f0'; g.fillRect(40, 26, W - 80, H - 84); }
+  g.fillStyle = '#0f172a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const t = String(p.brand || '').toUpperCase(); let fs = 30; g.font = `900 ${fs}px Arial`; while (g.measureText(t).width > W - 20 && fs > 14) { fs--; g.font = `900 ${fs}px Arial`; }
+  g.fillText(t, W / 2, H - 30);
+  g.strokeStyle = 'rgba(15,23,42,.35)'; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
+}
 
 // ---------- Materials ----------
 const M = {};
@@ -345,8 +357,10 @@ function poseArms(p, sx, ex, sz = 0) {
 }
 
 // ---------- wheels that really turn (parts.wheels) ----------
-function wheel(g, x, y, z, r, w, list) {
-  const wg = new THREE.Group(); wg.position.set(x, y, z); g.add(wg);
+function wheel(g, x, y, z, r, w, list, axisZ) {
+  // axisZ: eixo ao longo de z (caminhão, que anda em x); sem isso o eixo fica em x (empilhadeiras)
+  const outer = new THREE.Group(); outer.position.set(x, y, z); if (axisZ) outer.rotation.y = Math.PI / 2; g.add(outer);
+  const wg = new THREE.Group(); outer.add(wg);
   const tire = mesh(pg('tire' + r + w, () => { const c = new THREE.CylinderGeometry(r, r, w, 22); c.rotateZ(Math.PI / 2); return c; }), rubber()); wg.add(tire);
   const rim = mesh(pg('rim' + r + w, () => { const c = new THREE.CylinderGeometry(r * .62, r * .62, w + .01, 16); c.rotateZ(Math.PI / 2); return c; }), mat('rim', { color: 0xd4d8de, metalness: .35, roughness: .35 }), 0, 0, 0, false); wg.add(rim);
   const hub = mesh(pg('hub' + r + w, () => { const c = new THREE.CylinderGeometry(r * .22, r * .22, w + .03, 10); c.rotateZ(Math.PI / 2); return c; }), darkMetal(), 0, 0, 0, false); wg.add(hub);
@@ -447,7 +461,7 @@ function makeTruck(cabColor = 0x1d4ed8) {
   g.add(mesh(new THREE.BoxGeometry(8.6, .2, 1.0), dark, -.3, 1.05, 0));
   for (const z of [-1.2, 1.2]) g.add(mesh(new THREE.BoxGeometry(3.6, .55, .03), mat('skirt', { color: 0x334155, roughness: .6 }), -1.3, .85, z, false));
   for (const z of [-.8, .8]) { g.add(mesh(new THREE.BoxGeometry(.1, .9, .1), dark, -3.3, .6, z)); g.add(mesh(new THREE.BoxGeometry(.3, .05, .3), dark, -3.3, .15, z, false)); }
-  for (const x of [1.7, 2.7, 3.55]) for (const z of [-1.05, 1.05]) wheel(g, x - .2, .48, z, .48, .32, wheels);
+  for (const x of [1.25, 2.35, 3.45]) for (const z of [-1.0, 1.0]) wheel(g, x, .48, z, .48, .3, wheels, true);
   // tractor (front at -x)
   const cab = mat('tcab', { color: 0xf8fafc, roughness: .35, metalness: .15 });
   const stripe = new THREE.MeshStandardMaterial({ color: cabColor, roughness: .4 });
@@ -472,7 +486,7 @@ function makeTruck(cabColor = 0x1d4ed8) {
   for (const z of [-.95, .95]) g.add(mesh(new THREE.BoxGeometry(.06, .16, .36), hlm, -8.69, 1.08, z, false));
   { const t = mesh(new THREE.CylinderGeometry(.3, .3, 1.1, 16), chrome, -6.1, .85, 1.0); t.rotation.z = Math.PI / 2; g.add(t); }
   g.add(mesh(new THREE.BoxGeometry(1.2, .14, 1.3), dark, -5.2, 1.08, 0, false));
-  for (const x of [-7.6, -5.3, -4.4]) for (const z of [-1.08, 1.08]) wheel(g, x, .5, z, .5, .34, wheels);
+  for (const x of [-7.6, -5.75, -4.6]) for (const z of [-1.02, 1.02]) wheel(g, x, .5, z, .5, .32, wheels, true);
   g.userData.parts = { wheels };
   return g;
 }
@@ -1034,7 +1048,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     const draw = (p, i, img) => {
       const cx = (i % atlas.cols) * atlas.cw, cy = Math.floor(i / atlas.cols) * atlas.ch;
       g.save(); g.beginPath(); g.rect(cx, cy, atlas.cw, atlas.ch); g.clip(); g.translate(cx, cy); g.scale(atlas.cw / 256, atlas.ch / 224);
-      drawBoxFront(g, 256, 224, p, sectorById[p.sector] || SECTORS[0], img); g.restore();
+      drawTag(g, 256, 224, p, sectorById[p.sector] || SECTORS[0], img); g.restore();
     };
     state.cellOf.clear();
     products.forEach((p, i) => {
@@ -1220,7 +1234,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   const loadSy = q => .32 + .68 * Math.min(1, q / 55);
   function instMatrices(it) {
     const [sx, , sz] = it.scale, sy = loadSy(it.qty);
-    it.m = composeM(it.pos.x, it.pos.y - .15 + .3 * sy, it.pos.z, sx, sy, sz).clone();
+    it.m = composeM(it.pos.x, it.pos.y - .15 + .43 * sy, it.pos.z, sx, sy, sz).clone();
     it.pm = composeM(it.pos.x, it.pos.y - .21, it.pos.z, 1, 1, 1).clone();
   }
   function build(products) {
@@ -1540,7 +1554,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     staticG.add(lMesh); state.pickables.push(lMesh);
 
     // pallets in the racks: one instanced mesh for the loads, one for the wooden pallets (empty slots are hidden)
-    const boxGeo = state.boxGeo = new THREE.BoxGeometry(.72, .6, .78);
+    const boxGeo = state.boxGeo = new THREE.BoxGeometry(.72, .86, .78);
     const N = Math.max(1, state.inst.length), rb = rng(77);
     const loadTex = state.loadTex || (state.loadTex = canvasTex(256, 256, (g, w, h) => {
       g.fillStyle = '#f3efe7'; g.fillRect(0, 0, w, h);
@@ -1568,6 +1582,20 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     if (!state.inst.length) { boxMesh.count = 0; palMesh.count = 0; }
     palMesh.receiveShadow = true; staticG.add(palMesh); state.palMesh = palMesh;
     boxMesh.castShadow = true; boxMesh.receiveShadow = true; staticG.add(boxMesh); state.boxMesh = boxMesh;
+    // etiqueta pequena com a foto do produto na frente de cada palete (virada para o corredor)
+    buildAtlas(products);
+    const tagGeo = new THREE.PlaneGeometry(.3, .3 * atlas.ch / atlas.cw);
+    const tCells = new Float32Array(N * 2);
+    const tagMesh = new THREE.InstancedMesh(tagGeo, atlasMaterial(new THREE.MeshBasicMaterial({ map: atlas.tex }), atlas.cols, atlas.rows), N);
+    state.inst.forEach((it, i) => {
+      const c = state.cellOf.get(it.product.id) || [0, 0]; tCells[i * 2] = c[0]; tCells[i * 2 + 1] = c[1];
+      const s = it.aisleZ > it.pos.z ? 1 : -1;
+      it.lm = composeM(it.pos.x, it.pos.y + .03, it.pos.z + s * (.39 * it.scale[2] + .006), 1, 1, 1, s > 0 ? 0 : Math.PI).clone();
+      tagMesh.setMatrixAt(i, it.filled ? it.lm : ZM);
+    });
+    tagGeo.setAttribute('aCell', new THREE.InstancedBufferAttribute(tCells, 2));
+    if (!state.inst.length) tagMesh.count = 0;
+    staticG.add(tagMesh); state.tagMesh = tagMesh; tagMesh.computeBoundingSphere();
     boxMesh.computeBoundingSphere(); palMesh.computeBoundingSphere();
     if (state.levelMax != null && state.levelMax < LEVELS) applyLevels();
 
@@ -1888,7 +1916,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   }
   function setPalletQty(g, qty) {
     g.userData.qty = qty; const b = g.userData.box; if (!b) return;
-    b.visible = qty > 0; const sy = loadSy(qty); b.scale.set(.95, sy, .95); b.position.y = .12 + .3 * sy;
+    b.visible = qty > 0; const sy = loadSy(qty); b.scale.set(.95, sy, .95); b.position.y = .12 + .43 * sy;
   }
   function rackLoad(it) {
     const g = rackPallet(it.qty, state.baseColors[it.idx], { title: shortN(it.product.name), type: `Palete · ${it.product.brand || ''}`, desc: `Palete do endereço ${it.code}.`, status: () => `${it.qty} caixas no palete` });
@@ -1903,6 +1931,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     const show = on && it.filled && (state.levelMax == null || it.level < state.levelMax);
     state.boxMesh.setMatrixAt(it.idx, show ? it.m : ZM); state.palMesh.setMatrixAt(it.idx, show ? it.pm : ZM);
     state.boxMesh.instanceMatrix.needsUpdate = true; state.palMesh.instanceMatrix.needsUpdate = true;
+    if (state.tagMesh && it.lm) { state.tagMesh.setMatrixAt(it.idx, show ? it.lm : ZM); state.tagMesh.instanceMatrix.needsUpdate = true; }
   }
   // keep the "where is this product" map pointing at a pallet that is really on the shelf
   function refreshSlot(p) {
@@ -3571,6 +3600,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     if (state.rollTex && !halted('cases')) state.rollTex.offset.x += Math.min(.12, BELT_SPEED * raw * state.speed / (2 * Math.PI * .036));
     for (const f of frameAnim) f(raw);
     batcher.tick(raw);
+    if (atlas.dirty && performance.now() - atlas.last > 600) { atlas.dirty = false; atlas.last = performance.now(); atlas.tex.needsUpdate = true; }
     renderer.setViewport(0, 0, container.clientWidth, container.clientHeight); renderer.setScissorTest(false);
     if (post.on) post.render(camera); else renderer.render(scene, camera);
     labelRenderer.render(scene, camera);
@@ -3606,8 +3636,9 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
   function applyLevels() {
     const n = state.levelMax == null ? LEVELS : state.levelMax, Z = new THREE.Matrix4().makeScale(0, 0, 0);
     const bm = state.boxMesh, pm = state.palMesh; if (!bm || !pm) return;
-    state.inst.forEach((it, i) => { const show = it.filled && it.level < n && !it.out; bm.setMatrixAt(i, show ? it.m : Z); pm.setMatrixAt(i, show ? it.pm : Z); });
-    bm.instanceMatrix.needsUpdate = true; pm.instanceMatrix.needsUpdate = true; bm.computeBoundingSphere(); pm.computeBoundingSphere();
+    const tm = state.tagMesh;
+    state.inst.forEach((it, i) => { const show = it.filled && it.level < n && !it.out; bm.setMatrixAt(i, show ? it.m : Z); pm.setMatrixAt(i, show ? it.pm : Z); if (tm && it.lm) tm.setMatrixAt(i, show ? it.lm : Z); });
+    bm.instanceMatrix.needsUpdate = true; pm.instanceMatrix.needsUpdate = true; if (tm) tm.instanceMatrix.needsUpdate = true; bm.computeBoundingSphere(); pm.computeBoundingSphere();
   }
   return {
     async init(products, opts = {}) {
