@@ -175,6 +175,46 @@ function makeChair(color = 0x111827) {
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const l = mesh(new THREE.BoxGeometry(.04, .03, .28), metal(), Math.sin(a) * .13, .04, Math.cos(a) * .13); l.rotation.y = a; g.add(l); }
   return g;
 }
+// executive lounge chair: black padded seat and back, chrome arms and five-star base (faces +z)
+function makeExecChair() {
+  const g = new THREE.Group();
+  const pad = mat('execPad', { color: 0x16181c, roughness: .55 }), chrome = mat('chromeC', { color: 0xd4d8de, metalness: .2, roughness: .35 });
+  for (let i = 0; i < 3; i++) { const c = mesh(new THREE.BoxGeometry(.48, .05, .15), pad, 0, .47, -.17 + i * .155); g.add(c); }
+  for (let i = 0; i < 4; i++) { const c = mesh(new THREE.BoxGeometry(.48, .14, .06), pad, 0, .6 + i * .135, -.25 - i * .012); c.rotation.x = -.1; g.add(c); }
+  for (const s of [-1, 1]) {
+    g.add(mesh(new THREE.BoxGeometry(.02, .5, .03), chrome, s * .26, .85, -.27, false));
+    g.add(mesh(new THREE.BoxGeometry(.04, .025, .38), pad, s * .28, .64, -.04, false));
+    g.add(mesh(new THREE.BoxGeometry(.02, .18, .02), chrome, s * .28, .55, .1, false));
+  }
+  g.add(mesh(new THREE.CylinderGeometry(.03, .03, .36, 10), chrome, 0, .25, 0));
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const l = mesh(new THREE.BoxGeometry(.035, .03, .3), chrome, Math.sin(a) * .14, .06, Math.cos(a) * .14); l.rotation.y = a; g.add(l); g.add(mesh(new THREE.SphereGeometry(.028, 8, 6), pad, Math.sin(a) * .29, .03, Math.cos(a) * .29, false)); }
+  return g;
+}
+// task chair: red seat, grey mesh back with red frame (faces +z)
+function makeTaskChair() {
+  const g = new THREE.Group();
+  const red = mat('taskRed', { color: 0xc4161c, roughness: .55 }), meshM = mat('taskMesh', { color: 0x6b7280, roughness: .8 }), blk = mat('taskBlk', { color: 0x1f2329, roughness: .6 }), chrome = mat('chromeC', { color: 0xd4d8de, metalness: .2, roughness: .35 });
+  g.add(mesh(new THREE.BoxGeometry(.48, .07, .46), red, 0, .47, .01));
+  const back = mesh(new THREE.BoxGeometry(.44, .52, .03), meshM, 0, .8, -.23); back.rotation.x = -.08; g.add(back);
+  for (const s of [-1, 1]) { const f = mesh(new THREE.BoxGeometry(.03, .56, .05), red, s * .23, .8, -.235, false); f.rotation.x = -.08; g.add(f); }
+  const top = mesh(new THREE.BoxGeometry(.49, .04, .05), red, 0, 1.07, -.255, false); g.add(top);
+  for (const s of [-1, 1]) { g.add(mesh(new THREE.BoxGeometry(.04, .2, .04), blk, s * .25, .58, -.02, false)); g.add(mesh(new THREE.BoxGeometry(.06, .025, .24), blk, s * .25, .68, .0, false)); }
+  g.add(mesh(new THREE.CylinderGeometry(.03, .03, .38, 10), chrome, 0, .25, 0));
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const l = mesh(new THREE.BoxGeometry(.035, .03, .3), chrome, Math.sin(a) * .14, .06, Math.cos(a) * .14); l.rotation.y = a; g.add(l); g.add(mesh(new THREE.SphereGeometry(.028, 8, 6), blk, Math.sin(a) * .29, .03, Math.cos(a) * .29, false)); }
+  return g;
+}
+// oval ring conference table (stadium shape with an open centre), top at y .76
+function makeRingTable(L = 4.9, W = 2.0, holeL = 3.0, holeW = .7) {
+  const g = new THREE.Group();
+  const stadium = (l, w) => { const s = new THREE.Shape(), r = w / 2, h = l / 2 - r; s.moveTo(-h, -r); s.lineTo(h, -r); s.absarc(h, 0, r, -Math.PI / 2, Math.PI / 2, false); s.lineTo(-h, r); s.absarc(-h, 0, r, Math.PI / 2, Math.PI * 1.5, false); return s; };
+  const sh = stadium(L, W), hole = stadium(holeL, holeW); sh.holes.push(new THREE.Path(hole.getPoints(32)));
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: .05, bevelEnabled: false, curveSegments: 24 }); geo.rotateX(-Math.PI / 2);
+  const top = mesh(geo, mat('ringTop', { color: 0x4a4f56, roughness: .45 }), 0, .71, 0); g.add(top);
+  const chrome = mat('chromeC', { color: 0xd4d8de, metalness: .2, roughness: .35 });
+  const mid = (L / 2 - W / 2 + holeL / 2 - holeW / 2) / 2, rz = (W / 2 + holeW / 2) / 2;
+  for (const x of [-mid * 1.6, -mid * .5, mid * .5, mid * 1.6]) for (const z of [-rz, rz]) { g.add(mesh(new THREE.CylinderGeometry(.03, .03, .7, 10), chrome, x, .355, z)); g.add(mesh(new THREE.CylinderGeometry(.12, .12, .015, 16), chrome, x, .008, z, false)); }
+  return g;
+}
 function makePlant() {
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(.2, .16, .4, 14), mat('pot', { color: 0xe5e7eb, roughness: .6 }), 0, .2, 0));
@@ -318,7 +358,7 @@ function attachAvatar(person, file, height = 1.76) {
       ['shR', sidePick('UpperArm', false)], ['elR', sidePick('Forearm', false)], ['handR', sidePick('Hand', false)]].filter(p => p[1] && P[p[0]]);
     const map = pairs.map(([k, bone]) => ({ joint: P[k], bone, rest: rotIn(bone, g, new THREE.Quaternion()) }));
     // hide the simple body, keep the joints (they drive the avatar) and the carried box
-    const keep = new Set(); holder.traverse(o => keep.add(o)); P.carry.traverse(o => keep.add(o));
+    const keep = new Set(); holder.traverse(o => keep.add(o)); P.carry.traverse(o => keep.add(o)); g.traverse(o => { if (o.userData.keepVisible) o.traverse(c => keep.add(c)); });
     g.traverse(o => { if (o.isMesh && !keep.has(o)) { o.visible = false; o.userData.hiddenBody = true; } });
     AV.list.push({ g, map });
   }).catch(e => console.warn('avatar', file, e));
@@ -2963,23 +3003,22 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     const wood = mat('table', { color: 0xe7d8c3, roughness: .5 });
     if (rr.meet) {
       const mx = cx, mz = cz + .1;
-      put(mesh(new THREE.BoxGeometry(4.2, .06, 1.6), wood), mx, .76, mz);
-      put(mesh(new THREE.BoxGeometry(4.0, .02, 1.4), mat('tableEdge', { color: 0x3f3f46, roughness: .5 }), 0, 0, 0, false), mx, .725, mz);
-      for (const dx of [-1.6, 1.6]) put(mesh(new THREE.BoxGeometry(.12, .72, 1.1), darkMetal()), mx + dx, .37, mz);
+      put(makeRingTable(), mx, 0, mz);
       const seats = [];
-      for (const side of [-1, 1]) for (const dx of [-1.25, 0, 1.25]) {
-        const sz = mz + side * 1.0, ly = side < 0 ? 0 : Math.PI;
-        put(makeChair(0x1f2937), mx + dx, 0, sz + side * .12, ly);
+      for (const side of [-1, 1]) for (const dx of [-1.4, 0, 1.4]) {
+        const sz = mz + side * 1.33, ly = side < 0 ? 0 : Math.PI;
+        put(makeExecChair(), mx + dx, 0, sz + side * .12, ly);
         seats.push({ pos: toWorld(mx + dx, sz + side * .12), yaw: yawW(ly), out: toWorld(mx + dx, sz + side * .85), lx: mx + dx, lz: sz + side * .85 });
       }
+      for (const s2 of [-1, 1]) put(makeExecChair(), mx + s2 * 2.95, 0, mz, s2 < 0 ? Math.PI / 2 : -Math.PI / 2);
       // CW (seat 1) and IK (seat 4) face each other; laptops open toward them with the screens on
-      put(makeLaptop('cw'), mx, .79, mz - .42, Math.PI);
-      put(makeLaptop('ik'), mx, .79, mz + .42, 0);
+      put(makeLaptop('cw'), mx, .79, mz - .66, Math.PI);
+      put(makeLaptop('ik'), mx, .79, mz + .66, 0);
       const cup = mat('cup', { color: 0xf8fafc, roughness: .4 });
-      for (const [x, z] of [[mx + .35, mz - .5], [mx - .35, mz + .5]]) put(mesh(new THREE.CylinderGeometry(.04, .033, .09, 12), cup), x, .835, z);
-      for (const [x, z, r] of [[mx - .5, mz - .38, .2], [mx + .55, mz + .35, -.3], [mx + 1.25, mz - .45, .1]]) put(mesh(new THREE.BoxGeometry(.21, .004, .3), mat('paper', { color: 0xf8fafc }), 0, 0, 0, false), x, .792, z, r);
-      put(mesh(new THREE.BoxGeometry(.075, .008, .15), glassM(), 0, 0, 0, false), mx + .6, .794, mz - .5, .4);
-      for (const x of [mx - 1.25, mx + 1.25]) put(mesh(new THREE.CylinderGeometry(.035, .035, .22, 10), mat('bottle', { color: 0x93c5fd, transparent: true, opacity: .6, roughness: .1 })), x, .9, mz);
+      for (const [x, z] of [[mx + .4, mz - .72], [mx - .4, mz + .72]]) put(mesh(new THREE.CylinderGeometry(.04, .033, .09, 12), cup), x, .835, z);
+      for (const [x, z, r] of [[mx - .55, mz - .68, .2], [mx + .6, mz + .66, -.3], [mx + 1.4, mz - .7, .1]]) put(mesh(new THREE.BoxGeometry(.21, .004, .3), mat('paper', { color: 0xf8fafc }), 0, 0, 0, false), x, .792, z, r);
+      put(mesh(new THREE.BoxGeometry(.075, .008, .15), glassM(), 0, 0, 0, false), mx + .65, .794, mz - .72, .4);
+      for (const x of [mx - 1.9, mx + 1.9]) put(mesh(new THREE.CylinderGeometry(.035, .035, .22, 10), mat('bottle', { color: 0x93c5fd, transparent: true, opacity: .6, roughness: .1 })), x, .9, mz - .62);
       // TV with the goals on the far wall, whiteboard, credenza, plants, coffee
       const tvTex = canvasTex(640, 360, (g, W2, H2) => {
         const gr = g.createLinearGradient(0, 0, 0, H2); gr.addColorStop(0, '#0b1220'); gr.addColorStop(1, '#111c34'); g.fillStyle = gr; g.fillRect(0, 0, W2, H2);
@@ -3006,6 +3045,23 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
         back: (seat, where) => { const tg = where === 'tv' ? tvL : cornerL; return [toWorld(tg.x, seat.lz), seat.out.clone(), seat.pos.clone()]; },
       };
       state.meetingRoom = rr;
+      // secretary: spots where she organises things and a walking loop around the table
+      const lx0 = .7, lx1 = w - .75, lz0 = Math.max(.75, mz - 2.25), lz1 = Math.min(D - .55, mz + 2.25);
+      const ring = [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]];
+      const spots = [
+        { l: [x1 - .75, mz + 1.15], yaw: yawW(Math.PI / 2), task: 'Organizando os documentos no aparador', pose: 'place' },
+        { l: [x0 + .9, z1 - .55], yaw: yawW(-Math.PI / 2), task: 'Preparando café para o CW e o IK', pose: 'place' },
+        { l: [x0 + .75, mz], yaw: yawW(-Math.PI / 2), task: 'Atualizando o quadro com o plano do mês', pose: 'present' },
+        { l: [mx - .6, mz - 2.05], yaw: yawW(0), task: 'Entregando um relatório para o CW', pose: 'place' },
+        { l: [mx + .6, mz + 2.05], yaw: yawW(Math.PI), task: 'Levando os pedidos do dia para o IK', pose: 'place' },
+        { l: [x1 - .75, mz - 1.15], yaw: yawW(Math.PI / 2), task: 'Arquivando contratos das clínicas', pose: 'place' },
+      ].map(s3 => ({ ...s3, pos: toWorld(s3.l[0], s3.l[1]) }));
+      const nearest = (x, z) => { let bi = 0, bd = 1e9; ring.forEach((c, i) => { const d = Math.hypot(c[0] - x, c[1] - z); if (d < bd) { bd = d; bi = i; } }); return bi; };
+      state.secretary = { spots, start: toWorld(x0 + 1.4, z0 + 1.0),
+        route: (fromW, spot) => { const f = rg.worldToLocal(fromW.clone()); const a2 = nearest(f.x, f.z), b2 = nearest(spot.l[0], spot.l[1]); const pts = [];
+          let i = a2; const fw = (b2 - a2 + 4) % 4, dir = fw <= 2 ? 1 : -1; pts.push(toWorld(ring[i][0], ring[i][1]));
+          while (i !== b2) { i = (i + dir + 4) % 4; pts.push(toWorld(ring[i][0], ring[i][1])); }
+          pts.push(spot.pos.clone()); return pts; } };
       // two security guards outside the door, facing the warehouse
       post('guard0', door - .85, -.45, Math.PI); post('guard1', door + .85, -.45, Math.PI);
     } else if (rr.name.includes('CONTROLE')) {
@@ -3023,11 +3079,19 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       let di = 0;
       for (const [dx, dz] of [[-2.2, 2.2], [0, 2.2], [2.2, 2.2], [-2.2, 4.7], [0, 4.7], [2.2, 4.7]]) {
         post('office' + di++, cx + dx, dz - .65, 0);
-        put(mesh(new THREE.BoxGeometry(1.4, .05, .7), wood), cx + dx, .74, dz);
-        for (const s of [-1, 1]) put(mesh(new THREE.BoxGeometry(.04, .72, .6), darkMetal()), cx + dx + s * .66, .37, dz);
-        put(mesh(new THREE.BoxGeometry(.55, .34, .03), scr), cx + dx, 1.0, dz + .2);
-        put(mesh(new THREE.BoxGeometry(.4, .015, .14), mat('keys', { color: 0x1f2329, roughness: .7 }), 0, 0, 0, false), cx + dx, .775, dz - .08);
-        put(makeChair(0x334155), cx + dx, 0, dz - .65, 0);
+        const wt = mat('deskWhite', { color: 0xf4f5f7, roughness: .5 }), gr = mat('screenGrey', { color: 0x8b9098, roughness: .9 }), blk = mat('monBlk', { color: 0x1b1d21, roughness: .5 }), redM = mat('taskRed', { color: 0xc4161c, roughness: .55 });
+        put(mesh(new THREE.BoxGeometry(1.5, .04, .78), wt), cx + dx, .74, dz);
+        for (const s4 of [-1, 1]) put(mesh(new THREE.BoxGeometry(.04, .72, .78), wt), cx + dx + s4 * .73, .36, dz);
+        put(mesh(new THREE.BoxGeometry(.42, .56, .55), wt), cx + dx + .45, .3, dz + .05);
+        put(mesh(new THREE.BoxGeometry(.4, .12, .01), redM, 0, 0, 0, false), cx + dx + .45, .5, dz - .23);
+        for (const y of [.33, .13]) put(mesh(new THREE.BoxGeometry(.18, .015, .015), mat('chromeC', { color: 0xd4d8de, roughness: .35 }), 0, 0, 0, false), cx + dx + .45, y, dz - .235);
+        put(mesh(new THREE.BoxGeometry(1.46, .36, .03), gr), cx + dx, .94, dz + .38);
+        put(mesh(new THREE.CylinderGeometry(.03, .03, .32, 8), blk), cx + dx, .92, dz + .26);
+        put(mesh(new THREE.BoxGeometry(.03, .03, .2), blk, 0, 0, 0, false), cx + dx, 1.05, dz + .18);
+        put(mesh(new THREE.BoxGeometry(.58, .36, .03), blk), cx + dx, 1.08, dz + .08);
+        put(mesh(new THREE.BoxGeometry(.54, .32, .005), scr, 0, 0, 0, false), cx + dx, 1.08, dz + .063);
+        put(mesh(new THREE.BoxGeometry(.4, .015, .14), mat('keys', { color: 0x1f2329, roughness: .7 }), 0, 0, 0, false), cx + dx, .77, dz - .16);
+        put(makeTaskChair(), cx + dx, 0, dz - .65, 0);
       }
       for (let i = 0; i < 4; i++) put(mesh(new THREE.BoxGeometry(.9, 1.9, .4), mat('shelf', { color: 0x475569, roughness: .5 })), x0 + .7 + i * 1.0, .95, z1 - .3);
       put(makePlant(), x1 - .5, 0, z1 - .5);
@@ -3266,6 +3330,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       const a = sel.agent;
       out.push({ id: 'follow', label: state.follow && state.follow.mesh === a.mesh ? 'Parar de seguir' : 'Seguir com a câmera', run: () => { if (state.follow && state.follow.mesh === a.mesh) state.follow = null; else selectAgent(a, true); } });
       if ((a.kind === 'staff' || a.kind === 'guard') && state.posts && state.posts[a.post]) { const rm = state.posts[a.post].room; out.push({ id: 'room', label: a.kind === 'guard' ? 'Ver a sala de reunião' : 'Ver a sala dele', run: () => { state.follow = null; roomView(a.kind === 'guard' ? state.meetingRoom : rm); } }); }
+      if (a.id === 's-paula') out.push({ id: 'room', label: 'Ver a sala de reunião', run: () => { state.follow = null; roomView(state.meetingRoom); } });
       if (a.kind === 'boss') out.push({ id: 'room', label: 'Ver a sala de reunião', run: () => { state.follow = null; roomView(state.meetingRoom); } });
       if (a.kind === 'worker' && a.stations && a.stations[0]) out.push({ id: 'aisle', label: 'Ver o corredor dele', run: () => { const st = a.stations.slice().sort((p, q) => Math.abs(p.z - a.mesh.position.z) - Math.abs(q.z - a.mesh.position.z))[0]; state.follow = null; aisleView(st.a.z, 1); } });
       if (a.kind === 'forklift') { const k = 'veh:Téo', on = !state.stopped[k]; out.push({ id: 'machine', label: on ? 'Parar a empilhadeira' : 'Ligar a empilhadeira', tone: on ? 'stop' : 'go', run: () => toggleMachine(k, 'Empilhadeira do Téo') }); }
@@ -3415,6 +3480,23 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     a.queue.push({ wait: 12 + Math.random() * 8, task: a.tasks[a.cycle % a.tasks.length], sit: p, pose: 'type' });
     if (a.cycle % 3 === 0) a.queue.push({ wait: 6 + Math.random() * 3, task: a.call, sit: p, pose: 'meet' });
   }
+  function planSecretary(a) {
+    const S = state.secretary; if (!S) { a.queue.push({ wait: 5, task: 'Organizando a sala' }); return; }
+    a.cycle = (a.cycle || 0) + 1;
+    let spot; do { spot = S.spots[Math.floor(Math.random() * S.spots.length)]; } while (S.spots.length > 1 && spot === a.lastSpot);
+    a.lastSpot = spot;
+    a.queue.push({ walk: S.route(a.mesh.position, spot), task: 'Andando pela sala de reunião' });
+    a.queue.push({ wait: 6 + Math.random() * 4, task: spot.task, face: spot.yaw, pose: spot.pose });
+    if (a.cycle % 2 === 0) a.queue.push({ wait: 3, task: 'Conferindo a agenda do CW e do IK', face: spot.yaw, pose: 'stand' });
+  }
+  function addSecretary() {
+    const S = state.secretary; if (!S) return;
+    const mesh = makePerson({ avatar: 'Female_Adult_15', height: 1.66, shirt: 0xbfd2ee, pants: 0x111111, skin: SKINS[0], hair: 0x1a120c });
+    const folder = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, .24), mat('folder', { color: 0x2b2f36, roughness: .6 }));
+    folder.position.set(.02, -.1, .07); folder.userData.keepVisible = true; mesh.userData.parts.handL.add(folder);
+    addAgent({ id: 's-paula', kind: 'staff', name: 'Paula', role: 'Secretária', place: 'Sala de reunião', color: '#f43f5e', initials: 'P', holdFolder: true,
+      purpose: 'Secretária do CW e do IK: organiza a sala de reunião, prepara o café, entrega relatórios e cuida da agenda.', post: null, mesh, start: S.start.clone(), plan: planSecretary });
+  }
   function addStaff() {
     for (const s of STAFF) {
       const p = state.posts && state.posts[s.post]; if (!p) continue;
@@ -3441,9 +3523,9 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
     }
     const m = state.meeting;
     const cw = { id: 'CW', kind: 'boss', name: 'CW', role: 'Chefe · sócio', color: '#0ea5e9', initials: 'CW', mesh: makePerson({ avatar: 'CW_Custom', boss: true, shirt: 0x0f172a, pants: 0x111827, skin: SKINS[1], hair: 0x1a1a1a, tie: 0x0ea5e9 }), plan: planBoss };
-    const ik = { id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ avatar: 'IK_Custom', boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), plan: planBoss };
+    const ik = { id: 'IK', kind: 'boss', name: 'IK', role: 'Chefe · sócio', color: '#f59e0b', initials: 'IK', mesh: makePerson({ avatar: 'IK2_Custom', boss: true, shirt: 0x374151, pants: 0x1f2937, skin: SKINS[0], hair: 0x4a3423, tie: 0xf59e0b }), plan: planBoss };
     for (const b of [cw, ik]) { const s = seatOf(b); b.start = s ? s.pos.clone() : new THREE.Vector3(); addAgent(b); if (s) b.mesh.rotation.y = s.yaw; }
-    addStaff();
+    addStaff(); addSecretary();
     const teo = state.teoMesh;
     if (teo) addAgent({ id: 'forklift', kind: 'forklift', name: 'Téo', role: 'Empilhadeira · paletização', color: '#f97316', initials: 'T', mesh: teo, start: teo.position.clone(), task: state.teoMover ? state.teoMover.task : 'Começando o turno', plan: () => {} });
   }
@@ -3461,6 +3543,7 @@ export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgent
       T.rig = Math.abs(Math.cos(walkT)) * .028 - .012; T.spineY = sw * .07; T.spineX = .05;
       if (carry) { T.shL = T.shR = -.78; T.elL = T.elR = -.9; T.shLz = .12; T.shRz = -.12; }
       else { T.shL = -sw * .55; T.shR = sw * .55; T.elL = -.3 - Math.max(0, -sw) * .3; T.elR = -.3 - Math.max(0, sw) * .3; }
+      if (a.holdFolder && !carry) { T.shL = -.3; T.elL = -1.5; T.shLz = .05; T.handL = .1; }
       T.headY = -sw * .04;
     } else if (pose === 'sit' || pose === 'meet' || pose === 'type') {
       T.rig = -.4; T.hipL = T.hipR = -1.5; T.kneeL = T.kneeR = 1.45; T.spineX = .1;
@@ -3789,6 +3872,7 @@ function soften(root) { const seen = new Set(); root.traverse(o => { const ms = 
         a.queue = []; a.sitting = false;
         if (a.kind === 'worker') { a.stations = state.stations.filter(st => st.a.s.id === a.sector); if (a.stations[0]) a.mesh.position.copy(a.stations[0].pickPos); carryProduct(a, null); }
         if (a.kind === 'boss') { const s = seatOf(a); if (s) { a.mesh.position.copy(s.pos); a.mesh.rotation.y = s.yaw; } carryProduct(a, null); }
+        if (a.id === 's-paula' && state.secretary) a.mesh.position.copy(state.secretary.start);
         if ((a.kind === 'staff' || a.kind === 'guard') && state.posts && state.posts[a.post]) { const p = state.posts[a.post]; a.mesh.position.copy(p.pos); a.mesh.rotation.y = p.yaw; }
         if (a.kind === 'forklift' && state.teoMesh && state.teoMesh.parent !== dynamicG) dynamicG.add(state.teoMesh);
       }
