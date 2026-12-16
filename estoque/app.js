@@ -59,17 +59,17 @@ const Store = {
       // metas trazidas do mapa mental "Planejamento Geral — Empresas" (New Life: Meta Anual e Operação X1)
       this.data.mapaSeeded = true;
       this.data.goals.push(
-        { id: uid(), name: 'Meta anual: 100 clínicas', period: 'ano', metric: 'clinicas', scope: 'total', value: null, target: 100, hud: true, from: 'mapa' },
-        { id: uid(), name: '50 clínicas do IK', period: 'ano', metric: 'clinicas', scope: 'socio', value: 'IK', target: 50, hud: false, from: 'mapa' },
-        { id: uid(), name: '50 clínicas do CW', period: 'ano', metric: 'clinicas', scope: 'socio', value: 'CW', target: 50, hud: false, from: 'mapa' },
-        { id: uid(), name: 'IK: mil peças no ano (R$ 50 mil)', period: 'ano', metric: 'unidades', scope: 'socio', value: 'IK', target: 1000, hud: false, from: 'mapa' },
-        { id: uid(), name: 'CW: mil peças no ano (R$ 50 mil)', period: 'ano', metric: 'unidades', scope: 'socio', value: 'CW', target: 1000, hud: false, from: 'mapa' },
-        { id: uid(), name: 'Operação X1 · CW: 50 peças (R$ 16 mil)', period: 'mes', metric: 'unidades', scope: 'socio', value: 'CW', target: 50, hud: false, from: 'mapa' },
-        { id: uid(), name: 'Operação X1 · IK: 50 peças (R$ 16 mil)', period: 'mes', metric: 'unidades', scope: 'socio', value: 'IK', target: 50, hud: false, from: 'mapa' });
+        { id: 'mapa-anual-100', name: 'Meta anual: 100 clínicas', period: 'ano', metric: 'clinicas', scope: 'total', value: null, target: 100, hud: true, from: 'mapa' },
+        { id: 'mapa-anual-ik-clinicas', name: '50 clínicas do IK', period: 'ano', metric: 'clinicas', scope: 'socio', value: 'IK', target: 50, hud: false, from: 'mapa' },
+        { id: 'mapa-anual-cw-clinicas', name: '50 clínicas do CW', period: 'ano', metric: 'clinicas', scope: 'socio', value: 'CW', target: 50, hud: false, from: 'mapa' },
+        { id: 'mapa-anual-ik-pecas', name: 'IK: mil peças no ano (R$ 50 mil)', period: 'ano', metric: 'unidades', scope: 'socio', value: 'IK', target: 1000, hud: false, from: 'mapa' },
+        { id: 'mapa-anual-cw-pecas', name: 'CW: mil peças no ano (R$ 50 mil)', period: 'ano', metric: 'unidades', scope: 'socio', value: 'CW', target: 1000, hud: false, from: 'mapa' },
+        { id: 'mapa-x1-cw', name: 'Operação X1 · CW: 50 peças (R$ 16 mil)', period: 'mes', metric: 'unidades', scope: 'socio', value: 'CW', target: 50, hud: false, from: 'mapa' },
+        { id: 'mapa-x1-ik', name: 'Operação X1 · IK: 50 peças (R$ 16 mil)', period: 'mes', metric: 'unidades', scope: 'socio', value: 'IK', target: 50, hud: false, from: 'mapa' });
       this.save();
     }
   },
-  save() { localStorage.setItem(KEY, JSON.stringify(this.data)); },
+  save() { localStorage.setItem(KEY, JSON.stringify(this.data)); queueSync(); },
   get s() { return this.data.settings; },
 };
 Store.load();
@@ -557,6 +557,7 @@ function renderGoals() {
       ${list.length ? `<div class="grid g3">${list.map(g => { const { cur, pct } = goalProgress(g); const f = v => goalFmt(g, v); return `<div class="goal glass"><div class="hd"><div><b>${esc(g.name || scopeLabel(g))}</b><div style="font-size:.74rem;color:#64748b">${scopeLabel(g)} · ${METRIC_LABEL[g.metric] || 'Unidades'}${g.hud ? ' · No galpão 3D' : ''}</div></div><span style="font-weight:800">${pct.toFixed(0)}%</span></div>
         <div class="prog ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></div><div style="font-size:.78rem;color:#475569">${f(cur)} de ${f(g.target)} · faltam ${f(Math.max(0, g.target - cur))}</div>
         <div class="row" style="margin-top:4px"><button class="btn sm lt" data-edit-goal="${g.id}">Editar</button><button class="btn sm red" data-del-goal="${g.id}">Excluir</button></div></div>`; }).join('')}</div>` : '<div class="empty">Nenhuma meta ainda.</div>'}</div>`; }).join('')}
+    ${mapaGoalsHTML()}
   </div>`;
   $('#newGoal').onclick = () => openGoal();
   $$('[data-edit-goal]').forEach(b => b.onclick = () => openGoal(Store.data.goals.find(g => g.id === b.dataset.editGoal)));
@@ -716,5 +717,146 @@ function exportCsv(kind) {
   }
   toast('Planilha exportada');
 }
+
+// ---------------- Banco compartilhado (Supabase do mapa mental, login IK/CW) ----------------
+// Tudo o que o estoque guarda (saídas, metas, clínicas, configurações) fica numa linha da tabela `estoque`.
+// A aba Metas também lê, ao vivo, as metas escritas nos mapas mentais (tabela `mapas`).
+const SUPA = { url: 'https://dhtopokdbgkheqhuinfu.supabase.co', key: 'sb_publishable_g08dpAXIBPK32BCgyYgKZQ_qap0qaZD', dom: '@brxpharma.com', row: 'buyclub' };
+const MAPA_URL = 'https://mapa-operacao.vercel.app/';
+const CID = uid(), myRevs = new Set();
+var sb = null, syncUser = null, syncWho = '', saveT = null, writing = false, again = false, dirty = false, lastAt = null, canal = null;
+var mapaGoals = null, mapaErr = '', mapaT = null;
+const SYNC_TXT = { local: ['Entrar', 'Os dados estão só neste aparelho. Entre para sincronizar.'], wait: ['Conectando…', ''], saving: ['Salvando…', ''], ok: ['Sincronizado', 'Salvo no banco. Toque para sair.'], err: ['Erro ao salvar', 'Não consegui salvar no banco. Tentarei de novo na próxima alteração.'] };
+function setSync(k) {
+  const b = $('#syncBtn'); if (!b) return; const [t, tip] = SYNC_TXT[k];
+  b.className = 'ib sync ' + k; b.title = tip; b.innerHTML = `<i></i>${t}${k === 'ok' && syncWho ? ' · ' + esc(syncWho) : ''}`;
+}
+function queueSync() {
+  if (!syncUser) return; dirty = true; setSync('saving'); clearTimeout(saveT); saveT = setTimeout(flushSync, 700);
+}
+async function pushRemote(body) {
+  const { data, error } = await sb.from('estoque').upsert({ id: SUPA.row, dados: body, rev: body.rev, atualizado_em: new Date().toISOString(), atualizado_por: syncWho }).select('atualizado_em').single();
+  if (error) throw error; lastAt = data.atualizado_em;
+}
+async function flushSync() {
+  saveT = null; if (!syncUser) return; if (writing) { again = true; return; } writing = true;
+  const body = JSON.parse(JSON.stringify(Store.data)); body.rev = CID + ':' + Date.now(); myRevs.add(body.rev);
+  try { await pushRemote(body); setSync('ok'); }
+  catch (e) { await new Promise(r => setTimeout(r, 900)); try { await pushRemote(body); setSync('ok'); } catch (e2) { console.error(e2); setSync('err'); } }
+  writing = false; if (again) { again = false; flushSync(); } else if (!saveT) dirty = false;
+}
+const goalSig = g => [g.name, g.period, g.metric, g.scope, g.value, g.target].join('|');
+function mergeData(local, remote) {
+  // primeira vez deste aparelho no banco: junta o que já estava aqui com o que está no banco
+  const out = JSON.parse(JSON.stringify(remote));
+  for (const k of ['movements', 'clinics', 'goals']) {
+    const list = out[k] = out[k] || []; const ids = new Set(list.map(x => x.id));
+    const sigs = new Set(k === 'goals' ? list.map(goalSig) : []);
+    for (const x of local[k] || []) if (!ids.has(x.id) && !(k === 'goals' && sigs.has(goalSig(x)))) list.push(x);
+  }
+  out.hudSeeded = true; out.mapaSeeded = out.mapaSeeded || local.mapaSeeded;
+  return out;
+}
+function applyData(d) {
+  d = Object.assign({}, d); delete d.rev;
+  localStorage.setItem(KEY, JSON.stringify(d)); Store.load(); renderTopValue(); rerenderPage();
+}
+function onRemote(row) {
+  if (!row || !row.dados) return;
+  if (row.atualizado_em) lastAt = row.atualizado_em;
+  if (myRevs.has(row.rev) || dirty || writing) return;
+  applyData(row.dados); setSync('ok');
+}
+async function startSync(session) {
+  syncUser = session.user; syncWho = (syncUser.email || '').split('@')[0].toUpperCase(); setSync('wait');
+  const { data, error } = await sb.from('estoque').select('dados,rev,atualizado_em').eq('id', SUPA.row).maybeSingle();
+  if (error) { console.error(error); setSync('err'); toast('Não consegui ler o banco do estoque'); return; }
+  const firstKey = 'bcEstoque.synced:' + syncUser.id;
+  if (data && data.dados) {
+    const merged = localStorage.getItem(firstKey) ? data.dados : mergeData(Store.data, data.dados);
+    localStorage.setItem(firstKey, '1'); lastAt = data.atualizado_em;
+    if (merged !== data.dados) { applyData(merged); flushSync(); } else { applyData(merged); setSync('ok'); }
+  } else { localStorage.setItem(firstKey, '1'); flushSync(); }
+  if (canal) sb.removeChannel(canal);
+  canal = sb.channel('estoque-' + CID)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'estoque', filter: 'id=eq.' + SUPA.row }, p => onRemote(p.new))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'mapas' }, () => { clearTimeout(mapaT); mapaT = setTimeout(loadMapaGoals, 800); })
+    .subscribe();
+  loadMapaGoals();
+}
+setInterval(async () => {
+  if (!syncUser || dirty || writing || document.hidden) return;
+  const { data, error } = await sb.from('estoque').select('dados,rev,atualizado_em').eq('id', SUPA.row).maybeSingle();
+  if (!error && data && data.atualizado_em !== lastAt) onRemote(data);
+}, 20000);
+
+// metas escritas no mapa mental: tópicos com "meta" no nome e tudo o que está abaixo deles
+const semAcento = t => String(t || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+async function loadMapaGoals() {
+  if (!sb || !syncUser) return;
+  const { data, error } = await sb.from('mapas').select('id,nome,dono_nome,dados').order('atualizado_em', { ascending: false }).limit(60);
+  if (error) { mapaErr = 'Não consegui ler os mapas mentais.'; mapaGoals = []; }
+  else {
+    mapaErr = ''; mapaGoals = [];
+    for (const m of data || []) {
+      const S = m.dados; if (!S || !Array.isArray(S.nodes)) continue;
+      const N = id => S.nodes.find(n => n.id === id);
+      const kids = id => (S.edges || []).filter(e => e.tree && e.a === id).map(e => N(e.b)).filter(Boolean);
+      for (const n of S.nodes) {
+        if (n.root || !/\bmetas?\b/.test(semAcento(n.text))) continue;
+        const items = []; const walk = (x, d) => kids(x.id).forEach(k => { items.push({ text: k.text, amt: k.amt, done: !!k.done, who: k.who, when: k.when, d }); walk(k, d + 1); });
+        walk(n, 0); mapaGoals.push({ mapaId: m.id, mapa: m.nome, title: n.text, items });
+      }
+    }
+  }
+  if (currentTab === 'metas') renderGoals();
+}
+const amtTxt = a => !a || a.v == null ? '' : a.c === 'USD' ? fmtUSD(a.v * Store.s.rate) : a.c === 'PYG' ? '₲ ' + num(a.v) : fmtBRL(a.v);
+function mapaGoalsHTML() {
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Metas do mapa mental</h3><a class="btn sm lt" href="${MAPA_URL}" target="_blank" rel="noopener">Abrir mapa mental</a></div>`;
+  let body;
+  if (!syncUser) body = `<div class="empty">Entre com seu usuário (IK ou CW) para sincronizar o estoque e ver aqui, ao vivo, as metas do mapa mental. <button class="btn sm" data-login>Entrar</button></div>`;
+  else if (mapaGoals === null) body = '<div class="empty">Carregando metas do mapa mental…</div>';
+  else if (mapaErr) body = `<div class="empty">${esc(mapaErr)}</div>`;
+  else if (!mapaGoals.length) body = '<div class="empty">Nenhum tópico com "Meta" no nome nos seus mapas. Crie um tópico como "Metas do mês" no mapa e as metas abaixo dele aparecem aqui.</div>';
+  else body = `<div class="grid g3">${mapaGoals.map(g => `<div class="goal glass"><div class="hd"><div><b>${esc(g.title)}</b><div style="font-size:.74rem;color:#64748b">${esc(g.mapa)}</div></div><a class="btn sm lt" href="${MAPA_URL}#m-${esc(g.mapaId)}" target="_blank" rel="noopener">Ver</a></div>
+    ${g.items.length ? `<ul style="list-style:none;margin:6px 0 0;padding:0;font-size:.82rem">${g.items.map(i => `<li style="padding:3px 0 3px ${i.d * 14}px;${i.done ? 'text-decoration:line-through;opacity:.6' : ''}">${i.d ? '↳ ' : '• '}${esc(i.text)}${i.amt ? ` <b>${amtTxt(i.amt)}</b>` : ''}${i.who ? ` <span style="color:#64748b">· ${esc(i.who)}</span>` : ''}</li>`).join('')}</ul>` : '<div class="empty" style="padding:6px 0">Sem itens abaixo deste tópico</div>'}</div>`).join('')}</div>`;
+  return `<div class="box glass">${head}${body}</div>`;
+}
+function openLogin() {
+  if (syncUser) {
+    openModal(`<h3>Banco do estoque</h3><p style="font-size:.85rem;color:#475569">Conectado como <b>${esc(syncWho)}</b>. Saídas, metas e clínicas são salvas no mesmo banco do mapa mental e aparecem em todos os aparelhos.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn lt" data-close>Fechar</button><button class="btn red" id="lOut">Sair</button></div>`, body => {
+      body.querySelector('#lOut').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    });
+    return;
+  }
+  if (!sb) { toast('Não consegui carregar a conexão com o banco. Recarregue a página.'); return; }
+  openModal(`<h3>Entrar para sincronizar</h3><p style="font-size:.85rem;color:#475569">Use o mesmo usuário e senha do mapa mental.</p>
+    <div class="f"><label>Usuário</label><input id="lUser" placeholder="IK ou CW" autocomplete="username"></div>
+    <div class="f"><label>Senha</label><input id="lPass" type="password" autocomplete="current-password"></div>
+    <p id="lErr" style="color:#ef4444;font-size:.8rem;min-height:1em;margin:0"></p>
+    <div class="row" style="justify-content:flex-end"><button class="btn lt" data-close>Cancelar</button><button class="btn" id="lGo">Entrar</button></div>`, body => {
+    const go = async () => {
+      const u = body.querySelector('#lUser').value.trim().toLowerCase(), pw = body.querySelector('#lPass').value; if (!u || !pw) return;
+      const btn = body.querySelector('#lGo'); btn.disabled = true; btn.textContent = 'Entrando…';
+      const { data, error } = await sb.auth.signInWithPassword({ email: u.includes('@') ? u : u + SUPA.dom, password: pw });
+      btn.disabled = false; btn.textContent = 'Entrar';
+      if (error) { body.querySelector('#lErr').textContent = 'Usuário ou senha não conferem.'; return; }
+      closeModal(); toast('Conectado. Sincronizando…'); startSync(data.session);
+    };
+    body.querySelector('#lGo').onclick = go; body.querySelector('#lPass').onkeydown = e => { if (e.key === 'Enter') go(); };
+    setTimeout(() => body.querySelector('#lUser').focus(), 50);
+  });
+}
+$('#syncBtn').onclick = openLogin;
+$('#page-metas').addEventListener('click', e => { if (e.target.closest('[data-login]')) openLogin(); });
+setSync('local');
+(async () => {
+  if (!window.supabase) return;
+  sb = window.supabase.createClient(SUPA.url, SUPA.key);
+  const { data } = await sb.auth.getSession();
+  if (data && data.session) startSync(data.session);
+})();
 
 boot();

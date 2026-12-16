@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: data: https://images.weserv.nl; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: data: https://images.weserv.nl https://dhtopokdbgkheqhuinfu.supabase.co wss://dhtopokdbgkheqhuinfu.supabase.co; object-src 'none'; base-uri 'self'">
 <title>Estoque 3D · Buy Club</title>
 <link rel="icon" type="image/png" href="../images/favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -202,6 +202,10 @@ td{padding:.5rem .4rem;border-bottom:1px solid var(--line);vertical-align:middle
 .ck-acts .btn.main{background:#f8fafc;color:#0f172a}
 .ck-acts .btn:active{transform:scale(.97)}
 .ck-sec{margin-top:12px;font-size:.6rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+/* ===== Sincronização com o banco ===== */
+.ib.sync{gap:6px;display:inline-flex;align-items:center;font-size:.7rem}
+.ib.sync i{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:none}
+.ib.sync.ok i{background:#22c55e}.ib.sync.saving i,.ib.sync.wait i{background:#f59e0b}.ib.sync.err i{background:#ef4444}
 /* ===== Metas no galpão ===== */
 .hud{top:82px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch;max-width:calc(100% - 640px)}
 .hud .g{display:flex;flex-direction:column;gap:5px;min-width:200px;max-width:270px;padding:9px 12px;border:1px solid var(--glass-border);cursor:pointer;text-align:left}
@@ -296,6 +300,7 @@ body.clean #hud,body.clean #feed{display:none!important}
   </nav>
   <div class="value">
     <div><div class="l">Valor do estoque</div><div class="v" id="stockValue">…</div></div>
+    <button class="ib sync local" id="syncBtn" title=""><i></i>Entrar</button>
     <div class="seg" id="curSeg"><button data-cur="BRL" class="on">R$</button><button data-cur="USD">US$</button></div>
   </div>
 </header>
@@ -369,6 +374,7 @@ body.clean #hud,body.clean #feed{display:none!important}
 
 <div class="loading" id="loading"><div><div class="spin"></div><p id="loadingText">Carregando produtos do site…</p></div></div>
 
+<script src="vendor/supabase.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
