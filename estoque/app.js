@@ -319,7 +319,8 @@ const goalDone = {};
 function renderHud() {
   const el = $('#hud'); if (!el) return;
   const list = Store.data.goals.filter(g => g.hud).slice(0, 3);
-  el.innerHTML = (list.length ? list.map(g => {
+  el.classList.toggle('folded', folds.has('hud'));
+  el.innerHTML = `<button class="hfold glass" data-fold="hud" title="${folds.has('hud') ? 'Mostrar as metas' : 'Encolher as metas'}"><span class="fold"></span>Metas${list.length ? ' · ' + list.length : ''}</button>` + (list.length ? list.map(g => {
     const { cur, pct } = goalProgress(g); const f = v => goalFmt(g, v, true);
     if (goalDone[g.id] === false && pct >= 100) pushFeed({ kind: 'meta', text: `Meta batida: ${g.name || scopeLabel(g)} (${f(cur)})` });
     goalDone[g.id] = pct >= 100;
@@ -328,6 +329,7 @@ function renderHud() {
     + '<button class="add glass" id="hudMov" title="Registrar saída do estoque"><span>＋</span>Saída</button>';
 }
 $('#hud').addEventListener('click', e => {
+  if (e.target.closest('[data-fold]')) return;
   const g = e.target.closest('[data-hud-goal]'); if (g) { openGoal(Store.data.goals.find(x => x.id === g.dataset.hudGoal)); return; }
   if (e.target.closest('[data-hud-new]')) { openGoal({ period: 'semana', scope: 'total', metric: 'unidades', target: 100, hud: true }); return; }
   if (e.target.closest('#hudMov')) openMovement({});
@@ -350,6 +352,41 @@ let labelsOn = false;
 $('#tLabels').onclick = () => { labelsOn = !labelsOn; $('#tLabels').classList.toggle('on', labelsOn); wh.toggleLabels(labelsOn); };
 const speeds = [1, 2, 5, 10, 20, 50]; let si = 0;
 $('#tSpeed').onclick = () => { si = (si + 1) % speeds.length; wh.setSpeed(speeds[si]); $('#tSpeed').textContent = speeds[si] + '×'; };
+// ---------------- Cards que encolhem um a um (lembrado neste aparelho) ----------------
+var folds = new Set(JSON.parse(localStorage.getItem('bcEstoque.fold') || (innerWidth < 760 ? '["team","hud"]' : '["team"]')));
+function applyFolds() {
+  ['side', 'team', 'feed', 'mini'].forEach(id => { const el = $('#' + id); if (!el) return; const f = folds.has(id); el.classList.toggle('folded', f); document.body.classList.toggle('f-' + id, f); const b = el.querySelector('.fold'); if (b) b.title = f ? 'Mostrar' : 'Encolher'; });
+}
+function toggleFold(id) {
+  if (folds.has(id)) folds.delete(id); else folds.add(id);
+  localStorage.setItem('bcEstoque.fold', JSON.stringify([...folds]));
+  applyFolds(); if (id === 'hud') renderHud(); if (wh && id === 'mini') wh.refreshMini();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-fold]'); if (b) { e.stopPropagation(); toggleFold(b.dataset.fold); } }, true);
+applyFolds();
+// clique no minimapa leva a câmera até o ponto
+$('#mini').addEventListener('click', e => { if (e.target.closest('.fold') || $('#mini').classList.contains('folded') || !wh) return; wh.goMini(e.clientX, e.clientY); });
+// novas funções do mapa
+function setMode(m) { $$('#viewBar [data-mode]').forEach(x => x.classList.toggle('on', x.dataset.mode === m)); if (wh) wh.setMode(m); }
+function goHome() { if (wh) wh.home(); }
+function toggleFull() { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => toast('Seu navegador não liberou a tela cheia')); }
+document.addEventListener('fullscreenchange', () => $('#tFull').classList.toggle('on', !!document.fullscreenElement));
+function savePhoto() {
+  if (!wh) return;
+  try { const a = document.createElement('a'); a.href = wh.snapshot(); a.download = `galpao-buyclub-${today()}.png`; a.click(); toast('Foto do galpão salva'); } catch (_) { toast('Não consegui salvar a foto'); }
+}
+$('#tHome').onclick = goHome; $('#tFull').onclick = toggleFull; $('#tPhoto').onclick = savePhoto;
+$('#tHelp').onclick = () => { const p = $('#helpPop'); p.hidden = !p.hidden; $('#tHelp').classList.toggle('on', !p.hidden); if (!p.hidden) { $('#lvlPop').hidden = true; $('#tLvl').classList.toggle('on', +$('#lvlRange').value < 10); } };
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || /input|textarea|select/i.test(e.target.tagName) || currentTab !== 'galpao') return;
+  if ($('#modal').classList.contains('show')) { if (e.key === 'Escape') closeModal(); return; }
+  const k = e.key.toLowerCase();
+  if (k === 'h') goHome(); else if (k === 'f') toggleFull(); else if (k === 'p') savePhoto();
+  else if (k === '2') setMode('2d'); else if (k === '3') setMode('3d');
+  else if (k === 'n') $('#tLabels').click(); else if (k === 'c') $('#tClean').click(); else if (k === 'l') $('#tDay').click();
+  else if (k === '?') $('#tHelp').click();
+  else if (k === 'escape') { if (!$('#helpPop').hidden) $('#tHelp').click(); else closeCard(); }
+});
 $('#navPad').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) wh.nav(b.dataset.nav); });
 $('#openSide').onclick = () => { $('#team').classList.remove('open'); $('#side').classList.toggle('open'); };
 $('#openTeam').onclick = () => { $('#side').classList.remove('open'); $('#team').classList.toggle('open'); };
