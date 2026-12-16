@@ -114,6 +114,8 @@ async function boot() {
   renderTree(); renderTopValue(); renderTeam(wh.agents); renderHud();
   const S = wh.state; pushFeed({ kind: 'info', text: `Galpão ligado: ${wh.agents.length} pessoas, ${S.cranes.length} transelevadores e ${S.movers.length} veículos trabalhando` });
   setTimeout(() => $('#loading').classList.add('out'), 200);
+  const t0 = tabFromHash(); if (t0 && t0 !== 'galpao') openTab(t0);
+  addEventListener('hashchange', () => { const t = tabFromHash(); if (!t) return; if (t === 'mapa') { const ifr = $('#page-mapa iframe'); if (ifr) ifr.src = MAPA_URL + mapaHash; } openTab(t); });
   setInterval(refreshCatalog, 3 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCatalog(); });
 }
@@ -374,6 +376,18 @@ function rerenderPage() {
   if (currentTab === 'metas') renderGoals();
   if (currentTab === 'clinicas') renderClinics();
   if (currentTab === 'relatorios') renderReports();
+  if (currentTab === 'mapa') renderMapa();
+}
+// mapa mental dentro do estoque (mesmo login do mapa; abre no mapa indicado depois do #)
+function renderMapa() {
+  const pg = $('#page-mapa'); if (pg.querySelector('iframe')) return;
+  pg.innerHTML = `<iframe src="${MAPA_URL}${mapaHash || ''}" title="Mapa mental" allow="clipboard-write; fullscreen"></iframe><a class="btn sm lt mapa-out" href="${MAPA_URL}" target="_blank" rel="noopener">Abrir em nova aba</a>`;
+}
+var mapaHash = '';
+function tabFromHash() {
+  const h = location.hash.slice(1);
+  if (h === 'mapa' || h.startsWith('mapa/')) { mapaHash = h.startsWith('mapa/') ? '#' + h.slice(5) : ''; return 'mapa'; }
+  return ['galpao', 'dashboard', 'metas', 'clinicas', 'relatorios'].includes(h) ? h : null;
 }
 
 // ---------------- Períodos e cálculos ----------------
@@ -813,13 +827,13 @@ async function loadMapaGoals() {
 }
 const amtTxt = a => !a || a.v == null ? '' : a.c === 'USD' ? fmtUSD(a.v * Store.s.rate) : a.c === 'PYG' ? '₲ ' + num(a.v) : fmtBRL(a.v);
 function mapaGoalsHTML() {
-  const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Metas do mapa mental</h3><a class="btn sm lt" href="${MAPA_URL}" target="_blank" rel="noopener">Abrir mapa mental</a></div>`;
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Metas do mapa mental</h3><button class="btn sm lt" data-open-mapa>Abrir mapa mental</button></div>`;
   let body;
   if (!syncUser) body = `<div class="empty">Entre com seu usuário (IK ou CW) para sincronizar o estoque e ver aqui, ao vivo, as metas do mapa mental. <button class="btn sm" data-login>Entrar</button></div>`;
   else if (mapaGoals === null) body = '<div class="empty">Carregando metas do mapa mental…</div>';
   else if (mapaErr) body = `<div class="empty">${esc(mapaErr)}</div>`;
   else if (!mapaGoals.length) body = '<div class="empty">Nenhum tópico com "Meta" no nome nos seus mapas. Crie um tópico como "Metas do mês" no mapa e as metas abaixo dele aparecem aqui.</div>';
-  else body = `<div class="grid g3">${mapaGoals.map(g => `<div class="goal glass"><div class="hd"><div><b>${esc(g.title)}</b><div style="font-size:.74rem;color:#64748b">${esc(g.mapa)}</div></div><a class="btn sm lt" href="${MAPA_URL}#m-${esc(g.mapaId)}" target="_blank" rel="noopener">Ver</a></div>
+  else body = `<div class="grid g3">${mapaGoals.map(g => `<div class="goal glass"><div class="hd"><div><b>${esc(g.title)}</b><div style="font-size:.74rem;color:#64748b">${esc(g.mapa)}</div></div><button class="btn sm lt" data-open-mapa="${esc(g.mapaId)}">Ver no mapa</button></div>
     ${g.items.length ? `<ul style="list-style:none;margin:6px 0 0;padding:0;font-size:.82rem">${g.items.map(i => `<li style="padding:3px 0 3px ${i.d * 14}px;${i.done ? 'text-decoration:line-through;opacity:.6' : ''}">${i.d ? '↳ ' : '• '}${esc(i.text)}${i.amt ? ` <b>${amtTxt(i.amt)}</b>` : ''}${i.who ? ` <span style="color:#64748b">· ${esc(i.who)}</span>` : ''}</li>`).join('')}</ul>` : '<div class="empty" style="padding:6px 0">Sem itens abaixo deste tópico</div>'}</div>`).join('')}</div>`;
   return `<div class="box glass">${head}${body}</div>`;
 }
@@ -850,7 +864,11 @@ function openLogin() {
   });
 }
 $('#syncBtn').onclick = openLogin;
-$('#page-metas').addEventListener('click', e => { if (e.target.closest('[data-login]')) openLogin(); });
+$('#page-metas').addEventListener('click', e => {
+  if (e.target.closest('[data-login]')) openLogin();
+  const m = e.target.closest('[data-open-mapa]');
+  if (m) { const id = m.dataset.openMapa; const pg = $('#page-mapa'); const ifr = pg.querySelector('iframe'); mapaHash = id ? '#m-' + id : ''; if (ifr) ifr.src = MAPA_URL + mapaHash; openTab('mapa'); }
+});
 setSync('local');
 (async () => {
   if (!window.supabase) return;
