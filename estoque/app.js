@@ -55,6 +55,19 @@ const Store = {
         { id: uid(), name: 'Faturamento do dia', period: 'dia', metric: 'valor', scope: 'total', value: null, target: 10000, hud: true });
       this.save();
     }
+    if (!this.data.mapaSeeded) {
+      // metas trazidas do mapa mental "Planejamento Geral — Empresas" (New Life: Meta Anual e Operação X1)
+      this.data.mapaSeeded = true;
+      this.data.goals.push(
+        { id: uid(), name: 'Meta anual: 100 clínicas', period: 'ano', metric: 'clinicas', scope: 'total', value: null, target: 100, hud: true, from: 'mapa' },
+        { id: uid(), name: '50 clínicas do IK', period: 'ano', metric: 'clinicas', scope: 'socio', value: 'IK', target: 50, hud: false, from: 'mapa' },
+        { id: uid(), name: '50 clínicas do CW', period: 'ano', metric: 'clinicas', scope: 'socio', value: 'CW', target: 50, hud: false, from: 'mapa' },
+        { id: uid(), name: 'IK: mil peças no ano (R$ 50 mil)', period: 'ano', metric: 'unidades', scope: 'socio', value: 'IK', target: 1000, hud: false, from: 'mapa' },
+        { id: uid(), name: 'CW: mil peças no ano (R$ 50 mil)', period: 'ano', metric: 'unidades', scope: 'socio', value: 'CW', target: 1000, hud: false, from: 'mapa' },
+        { id: uid(), name: 'Operação X1 · CW: 50 peças (R$ 16 mil)', period: 'mes', metric: 'unidades', scope: 'socio', value: 'CW', target: 50, hud: false, from: 'mapa' },
+        { id: uid(), name: 'Operação X1 · IK: 50 peças (R$ 16 mil)', period: 'mes', metric: 'unidades', scope: 'socio', value: 'IK', target: 50, hud: false, from: 'mapa' });
+      this.save();
+    }
   },
   save() { localStorage.setItem(KEY, JSON.stringify(this.data)); },
   get s() { return this.data.settings; },
@@ -305,7 +318,7 @@ function renderHud() {
   const el = $('#hud'); if (!el) return;
   const list = Store.data.goals.filter(g => g.hud).slice(0, 3);
   el.innerHTML = (list.length ? list.map(g => {
-    const { cur, pct } = goalProgress(g); const f = v => g.metric === 'valor' ? fmtShort(v) : num(v) + ' un.';
+    const { cur, pct } = goalProgress(g); const f = v => goalFmt(g, v, true);
     if (goalDone[g.id] === false && pct >= 100) pushFeed({ kind: 'meta', text: `Meta batida: ${g.name || scopeLabel(g)} (${f(cur)})` });
     goalDone[g.id] = pct >= 100;
     return `<button class="g glass" data-hud-goal="${g.id}" title="Toque para editar a meta"><div class="gl"><span>${PER_LABEL[g.period] || 'Meta'}</span><b>${pct.toFixed(0)}%</b></div><div class="gn">${esc(g.name || scopeLabel(g))}</div><div class="gv"><b>${f(cur)}</b> de ${f(g.target)}</div><div class="prog ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></div></button>`;
@@ -500,7 +513,15 @@ function openMovement({ productId, clinicId }) {
 }
 
 // ---------------- Metas ----------------
+function clinicRep(id) { const c = Store.data.clinics.find(x => x.id === id); return c ? c.rep || '' : ''; }
+const METRIC_LABEL = { unidades: 'Unidades', valor: 'Faturamento', clinicas: 'Clínicas atendidas' };
+function goalFmt(g, v, short) {
+  if (g.metric === 'valor') return short ? fmtShort(v) : money(v);
+  if (g.metric === 'clinicas') return num(v) + (v === 1 ? ' clínica' : ' clínicas');
+  return num(v) + ' un.';
+}
 function goalMatches(g, m) {
+  if (g.scope === 'socio') return !!m.clinicId && clinicRep(m.clinicId) === g.value;
   const p = byId.get(m.productId); if (!p) return g.scope === 'total';
   if (g.scope === 'setor') return p.sector === g.value;
   if (g.scope === 'marca') return p.brand === g.value;
@@ -510,7 +531,9 @@ function goalMatches(g, m) {
 }
 function goalProgress(g) {
   const movs = Store.data.movements.filter(m => inPeriod(m.date, g.period) && goalMatches(g, m));
-  const cur = g.metric === 'valor' ? movs.reduce((s, m) => s + movValue(m), 0) : movs.reduce((s, m) => s + m.qty, 0);
+  const cur = g.metric === 'valor' ? movs.reduce((s, m) => s + movValue(m), 0)
+    : g.metric === 'clinicas' ? new Set(movs.filter(m => m.clinicId).map(m => m.clinicId)).size
+    : movs.reduce((s, m) => s + m.qty, 0);
   return { cur, pct: g.target > 0 ? Math.min(100, cur / g.target * 100) : 0 };
 }
 function scopeLabel(g) {
@@ -518,19 +541,20 @@ function scopeLabel(g) {
   if (g.scope === 'marca') return 'Marca ' + g.value;
   if (g.scope === 'produto') return byId.get(+g.value)?.name || 'Produto #' + g.value;
   if (g.scope === 'clinica') return 'Clínica ' + clinicName(g.value);
+  if (g.scope === 'socio') return 'Clínicas do ' + g.value;
   return 'Todo o estoque';
 }
 function goalCard(g) {
-  const { cur, pct } = goalProgress(g); const f = v => g.metric === 'valor' ? money(v) : num(v) + ' un.';
+  const { cur, pct } = goalProgress(g); const f = v => goalFmt(g, v);
   return `<div class="goal" style="padding:10px 0"><div class="hd"><div><b>${esc(g.name || scopeLabel(g))}</b><div style="font-size:.74rem;color:#64748b">${scopeLabel(g)}</div></div><b>${pct.toFixed(0)}%</b></div>
     <div class="prog ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></div><div style="font-size:.76rem;color:#475569">${f(cur)} de ${f(g.target)}</div></div>`;
 }
 function renderGoals() {
   const groups = [['dia', 'Metas diárias'], ['semana', 'Metas semanais'], ['mes', 'Metas mensais'], ['ano', 'Metas anuais']];
   $('#page-metas').innerHTML = `<div class="pagewrap">
-    <div class="ph-h glass"><div><h2>Metas de distribuição</h2><p>Defina metas diárias, semanais, mensais e anuais por produto, marca, setor ou clínica. O progresso usa as saídas registradas. As metas marcadas "No galpão 3D" aparecem no topo do galpão.</p></div><button class="btn" id="newGoal">+ Nova meta</button></div>
+    <div class="ph-h glass"><div><h2>Metas de distribuição</h2><p>Defina metas diárias, semanais, mensais e anuais por produto, marca, setor, clínica ou sócio (CW e IK). O progresso usa as saídas registradas; para contar por sócio, marque na clínica qual sócio a atende. As metas marcadas "No galpão 3D" aparecem no topo do galpão.</p></div><button class="btn" id="newGoal">+ Nova meta</button></div>
     ${groups.map(([p, t]) => { const list = Store.data.goals.filter(g => g.period === p); return `<div class="box glass"><h3>${t}</h3>
-      ${list.length ? `<div class="grid g3">${list.map(g => { const { cur, pct } = goalProgress(g); const f = v => g.metric === 'valor' ? money(v) : num(v) + ' un.'; return `<div class="goal glass"><div class="hd"><div><b>${esc(g.name || scopeLabel(g))}</b><div style="font-size:.74rem;color:#64748b">${scopeLabel(g)} · ${g.metric === 'valor' ? 'Faturamento' : 'Unidades'}${g.hud ? ' · No galpão 3D' : ''}</div></div><span style="font-weight:800">${pct.toFixed(0)}%</span></div>
+      ${list.length ? `<div class="grid g3">${list.map(g => { const { cur, pct } = goalProgress(g); const f = v => goalFmt(g, v); return `<div class="goal glass"><div class="hd"><div><b>${esc(g.name || scopeLabel(g))}</b><div style="font-size:.74rem;color:#64748b">${scopeLabel(g)} · ${METRIC_LABEL[g.metric] || 'Unidades'}${g.hud ? ' · No galpão 3D' : ''}</div></div><span style="font-weight:800">${pct.toFixed(0)}%</span></div>
         <div class="prog ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></div><div style="font-size:.78rem;color:#475569">${f(cur)} de ${f(g.target)} · faltam ${f(Math.max(0, g.target - cur))}</div>
         <div class="row" style="margin-top:4px"><button class="btn sm lt" data-edit-goal="${g.id}">Editar</button><button class="btn sm red" data-del-goal="${g.id}">Excluir</button></div></div>`; }).join('')}</div>` : '<div class="empty">Nenhuma meta ainda.</div>'}</div>`; }).join('')}
   </div>`;
@@ -543,6 +567,7 @@ function scopeValueField(scope, value) {
   if (scope === 'marca') { const brands = [...new Set(products.map(p => p.brand))].sort((a, b) => a.localeCompare(b, 'pt')); return `<select id="gVal">${brands.map(b => `<option ${b === value ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`; }
   if (scope === 'produto') return `<select id="gVal">${productOptions(value)}</select>`;
   if (scope === 'clinica') return Store.data.clinics.length ? `<select id="gVal">${Store.data.clinics.map(c => `<option value="${c.id}" ${c.id === value ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : '<input disabled value="Cadastre uma clínica primeiro">';
+  if (scope === 'socio') return `<select id="gVal">${['CW', 'IK'].map(s => `<option ${s === value ? 'selected' : ''}>${s}</option>`).join('')}</select>`;
   return '<input disabled value="Todos os produtos">';
 }
 function openGoal(g) {
@@ -550,8 +575,8 @@ function openGoal(g) {
   openModal(`<h3>${g.id ? 'Editar meta' : 'Nova meta'}</h3>
     <div class="f"><label>Nome da meta (opcional)</label><input id="gName" value="${esc(g.name || '')}" placeholder="Ex.: Retatrutide no mês"></div>
     <div class="f2"><div class="f"><label>Período</label><select id="gPer"><option value="dia">Diária</option><option value="semana">Semanal</option><option value="mes">Mensal</option><option value="ano">Anual</option></select></div>
-    <div class="f"><label>Medir por</label><select id="gMet"><option value="unidades">Unidades</option><option value="valor">Faturamento (R$)</option></select></div></div>
-    <div class="f2"><div class="f"><label>Aplicar a</label><select id="gScope"><option value="total">Todo o estoque</option><option value="setor">Setor</option><option value="marca">Marca</option><option value="produto">Produto</option><option value="clinica">Clínica</option></select></div>
+    <div class="f"><label>Medir por</label><select id="gMet"><option value="unidades">Unidades</option><option value="valor">Faturamento (R$)</option><option value="clinicas">Clínicas atendidas</option></select></div></div>
+    <div class="f2"><div class="f"><label>Aplicar a</label><select id="gScope"><option value="total">Todo o estoque</option><option value="setor">Setor</option><option value="marca">Marca</option><option value="produto">Produto</option><option value="clinica">Clínica</option><option value="socio">Sócio (CW ou IK)</option></select></div>
     <div class="f"><label>Seleção</label><div id="gValWrap">${scopeValueField(g.scope, g.value)}</div></div></div>
     <div class="f"><label>Meta</label><input id="gTarget" type="number" min="1" step="1" value="${g.target}"></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:.85rem;font-weight:700;margin:-2px 0 8px;cursor:pointer"><input type="checkbox" id="gHud" ${g.hud ? 'checked' : ''} style="width:18px;height:18px;accent-color:#3b82f6"> Mostrar no topo do galpão 3D</label>
@@ -560,7 +585,7 @@ function openGoal(g) {
     body.querySelector('#gScope').onchange = e => body.querySelector('#gValWrap').innerHTML = scopeValueField(e.target.value);
     body.querySelector('#gSave').onclick = () => {
       const scope = body.querySelector('#gScope').value; const vEl = body.querySelector('#gVal');
-      const ng = { id: g.id || uid(), name: body.querySelector('#gName').value.trim(), period: body.querySelector('#gPer').value, metric: body.querySelector('#gMet').value, scope, value: vEl && !vEl.disabled ? vEl.value : null, target: Math.max(1, parseFloat(body.querySelector('#gTarget').value) || 1), hud: body.querySelector('#gHud').checked };
+      const ng = { id: g.id || uid(), name: body.querySelector('#gName').value.trim(), period: body.querySelector('#gPer').value, metric: body.querySelector('#gMet').value, scope, value: vEl && !vEl.disabled ? vEl.value : null, target: Math.max(1, parseFloat(body.querySelector('#gTarget').value) || 1), hud: body.querySelector('#gHud').checked, ...(g.from ? { from: g.from } : {}) };
       const i = Store.data.goals.findIndex(x => x.id === ng.id); if (i >= 0) Store.data.goals[i] = ng; else Store.data.goals.push(ng);
       Store.save(); closeModal(); rerenderPage(); toast('Meta salva');
     };
@@ -578,7 +603,7 @@ function renderClinics() {
       const items = (c.items || []).map(it => ({ it, p: byId.get(it.productId) }));
       const val = items.reduce((s, x) => s + (x.p?.price || 0) * x.it.qty, 0);
       const delivered = Store.data.movements.filter(m => m.clinicId === c.id);
-      return `<div class="box glass"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><h3 style="margin:0 0 2px">${esc(c.name)}</h3><div style="font-size:.8rem;color:#475569">Responsável: <b>${esc(c.owner || '—')}</b></div>
+      return `<div class="box glass"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><h3 style="margin:0 0 2px">${esc(c.name)}</h3><div style="font-size:.8rem;color:#475569">Responsável: <b>${esc(c.owner || '—')}</b>${c.rep ? ` · Sócio: <b>${esc(c.rep)}</b>` : ''}</div>
         <div style="font-size:.75rem;color:#64748b">${esc([c.phone, c.city].filter(Boolean).join(' · '))}</div></div><span class="mode ${c.mode}">${c.mode === 'compra' ? 'Modo compra' : 'Modo parceria'}</span></div>
         <div style="margin:10px 0 4px;font-size:.66rem;font-weight:800;letter-spacing:.12em;color:#64748b;text-transform:uppercase">Produtos com a clínica</div>
         ${items.length ? `<table><tbody>${items.map(x => `<tr><td>${esc(x.p ? x.p.name : '#' + x.it.productId)}</td><td style="text-align:right;white-space:nowrap">${x.it.qty} un.</td></tr>`).join('')}</tbody></table>` : '<div class="empty" style="padding:6px 0">Nenhum produto ainda</div>'}
@@ -601,17 +626,19 @@ function openClinic(c) {
     <div class="f2"><div class="f"><label>Responsável</label><input id="cOwner" value="${esc(c.owner || '')}" placeholder="Nome do responsável"></div>
     <div class="f"><label>Telefone / WhatsApp</label><input id="cPhone" value="${esc(c.phone || '')}"></div></div>
     <div class="f2"><div class="f"><label>Cidade</label><input id="cCity" value="${esc(c.city || '')}"></div>
+    <div class="f"><label>Sócio que atende</label><select id="cRep"><option value="">Nenhum</option><option>CW</option><option>IK</option></select></div></div>
+    <div class="f2">
     <div class="f"><label>Modo</label><select id="cMode"><option value="compra">Compra (a clínica compra, nós entregamos)</option><option value="parceria">Parceria (a clínica prescreve, nós entregamos)</option></select></div></div>
     <div class="f"><label>Produtos com a clínica</label><div class="items" id="cItems">${(c.items || []).map(itemRow).join('')}</div><button class="btn sm lt" type="button" id="cAdd" style="margin-top:6px;align-self:flex-start">+ Adicionar produto</button></div>
     <div class="f"><label>Observações</label><textarea id="cNotes" rows="2">${esc(c.notes || '')}</textarea></div>
     <div class="row" style="justify-content:flex-end"><button class="btn lt" data-close>Cancelar</button><button class="btn" id="cSave">Salvar clínica</button></div>`, body => {
-    body.querySelector('#cMode').value = c.mode;
+    body.querySelector('#cMode').value = c.mode; body.querySelector('#cRep').value = c.rep || '';
     body.querySelector('#cAdd').onclick = () => body.querySelector('#cItems').insertAdjacentHTML('beforeend', itemRow());
     body.querySelector('#cItems').onclick = e => { if (e.target.closest('[data-rm]')) e.target.closest('.item').remove(); };
     body.querySelector('#cSave').onclick = () => {
       const name = body.querySelector('#cName').value.trim(); if (!name) { body.querySelector('#cName').focus(); return; }
       const items = [...body.querySelectorAll('.item')].map(r => ({ productId: +r.querySelector('.iProd').value, qty: Math.max(1, parseInt(r.querySelector('.iQty').value) || 1) }));
-      const nc = { id: c.id || uid(), createdAt: c.createdAt || Date.now(), name, owner: body.querySelector('#cOwner').value.trim(), phone: body.querySelector('#cPhone').value.trim(), city: body.querySelector('#cCity').value.trim(), mode: body.querySelector('#cMode').value, items, notes: body.querySelector('#cNotes').value.trim() };
+      const nc = { id: c.id || uid(), createdAt: c.createdAt || Date.now(), name, owner: body.querySelector('#cOwner').value.trim(), phone: body.querySelector('#cPhone').value.trim(), city: body.querySelector('#cCity').value.trim(), mode: body.querySelector('#cMode').value, rep: body.querySelector('#cRep').value, items, notes: body.querySelector('#cNotes').value.trim() };
       const i = Store.data.clinics.findIndex(x => x.id === nc.id); if (i >= 0) Store.data.clinics[i] = nc; else Store.data.clinics.push(nc);
       Store.save(); closeModal(); rerenderPage(); toast('Clínica salva');
     };
@@ -684,7 +711,7 @@ function exportCsv(kind) {
     download(`clinicas-${d}.csv`, csv(rows));
   } else {
     const rows = [['Meta', 'Período', 'Aplicada a', 'Medida', 'Alvo', 'Atual', '%']];
-    Store.data.goals.forEach(g => { const { cur, pct } = goalProgress(g); rows.push([g.name || scopeLabel(g), { dia: 'Diária', semana: 'Semanal', mes: 'Mensal', ano: 'Anual' }[g.period], scopeLabel(g), g.metric === 'valor' ? 'Faturamento R$' : 'Unidades', g.target, g.metric === 'valor' ? br(cur) : cur, pct.toFixed(0) + '%']); });
+    Store.data.goals.forEach(g => { const { cur, pct } = goalProgress(g); rows.push([g.name || scopeLabel(g), { dia: 'Diária', semana: 'Semanal', mes: 'Mensal', ano: 'Anual' }[g.period], scopeLabel(g), g.metric === 'valor' ? 'Faturamento R$' : METRIC_LABEL[g.metric] || 'Unidades', g.target, g.metric === 'valor' ? br(cur) : cur, pct.toFixed(0) + '%']); });
     download(`metas-${d}.csv`, csv(rows));
   }
   toast('Planilha exportada');
