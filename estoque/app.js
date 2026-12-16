@@ -69,7 +69,7 @@ const Store = {
       this.save();
     }
   },
-  save() { localStorage.setItem(KEY, JSON.stringify(this.data)); queueSync(); },
+  save() { localStorage.setItem(KEY, JSON.stringify(this.data)); queueSync(); queueMapaProgress(); },
   get s() { return this.data.settings; },
 };
 Store.load();
@@ -585,7 +585,40 @@ function goalProgress(g) {
   const cur = g.metric === 'valor' ? movs.reduce((s, m) => s + movValue(m), 0)
     : g.metric === 'clinicas' ? new Set(movs.filter(m => m.clinicId).map(m => m.clinicId)).size
     : movs.reduce((s, m) => s + m.qty, 0);
-  return { cur, pct: g.target > 0 ? Math.min(100, cur / g.target * 100) : 0 };
+  const man = manualSum(g);
+  return { cur: cur + man, auto: cur, man, pct: g.target > 0 ? Math.min(100, (cur + man) / g.target * 100) : 0 };
+}
+// registros feitos à mão na meta ("ir batendo a meta"), somados às saídas do período
+function manualSum(g) { return (g.entries || []).filter(e => inPeriod(e.date, g.period)).reduce((s, e) => s + (+e.v || 0), 0); }
+function addGoalEntry(g, v, date, note) {
+  g.entries = g.entries || [];
+  g.entries.push({ id: uid(), date: date || today(), v, note: note || '', by: typeof syncWho === 'string' ? syncWho : '', ts: Date.now() });
+  Store.save();
+  const { pct } = goalProgress(g);
+  toast(pct >= 100 ? `Meta batida: ${g.name || scopeLabel(g)}!` : `Registrado: ${goalFmt(g, v)} em ${g.name || scopeLabel(g)}`);
+  if (pct >= 100) pushFeed({ kind: 'meta', text: `Meta batida: ${g.name || scopeLabel(g)}` });
+  rerenderPage();
+}
+function openGoalEntry(g) {
+  const unit = g.metric === 'valor' ? 'Valor (R$)' : g.metric === 'clinicas' ? 'Clínicas' : 'Peças';
+  const quick = g.metric === 'valor' ? [500, 1000, 5000] : [1, 5, 10];
+  const list = (g.entries || []).slice().sort((a, b) => (b.date + b.ts).localeCompare(a.date + a.ts)).slice(0, 12);
+  const { cur, auto, man } = goalProgress(g);
+  openModal(`<h3>Registrar na meta</h3>
+    <p style="margin:-6px 0 12px;font-size:.85rem;color:#94a3b8"><b style="color:#e5e7eb">${esc(g.name || scopeLabel(g))}</b><br>${goalFmt(g, cur)} de ${goalFmt(g, g.target)}${man ? ` · ${goalFmt(g, auto)} pelas saídas e ${goalFmt(g, man)} registrados à mão` : ''}</p>
+    <div class="f"><label>Registro rápido</label><div class="row" style="margin:0">${quick.map(q => `<button class="btn sm lt" data-quick="${q}">+ ${goalFmt(g, q)}</button>`).join('')}</div></div>
+    <div class="f2"><div class="f"><label>${unit}</label><input id="eV" type="number" step="any" value="${quick[0]}"></div>
+    <div class="f"><label>Data</label><input id="eD" type="date" value="${today()}"></div></div>
+    <div class="f"><label>Observação (opcional)</label><input id="eN" placeholder="Ex.: Clínica Vida Plena fechou"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn lt" data-close>Fechar</button><button class="btn" id="eSave">Registrar</button></div>
+    ${list.length ? `<div class="f" style="margin-top:14px"><label>Últimos registros</label><table><tbody>${list.map(e => `<tr><td>${e.date.split('-').reverse().join('/')}</td><td><b>${goalFmt(g, +e.v)}</b></td><td style="color:#94a3b8">${esc(e.note || '')}${e.by ? ' · ' + esc(e.by) : ''}</td><td style="text-align:right"><button class="btn sm red" data-del-entry="${e.id}">Desfazer</button></td></tr>`).join('')}</tbody></table></div>` : ''}`, body => {
+    body.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => { addGoalEntry(g, +b.dataset.quick, today(), ''); openGoalEntry(g); });
+    body.querySelector('#eSave').onclick = () => {
+      const v = parseFloat(body.querySelector('#eV').value); if (!v) { body.querySelector('#eV').focus(); return; }
+      addGoalEntry(g, v, body.querySelector('#eD').value, body.querySelector('#eN').value.trim()); closeModal();
+    };
+    body.querySelectorAll('[data-del-entry]').forEach(b => b.onclick = () => { g.entries = g.entries.filter(e => e.id !== b.dataset.delEntry); Store.save(); rerenderPage(); openGoalEntry(g); toast('Registro desfeito'); });
+  });
 }
 function scopeLabel(g) {
   if (g.scope === 'setor') return 'Setor ' + (SECTOR[g.value]?.name || g.value);
@@ -603,15 +636,17 @@ function goalCard(g) {
 function renderGoals() {
   const groups = [['dia', 'Metas diárias'], ['semana', 'Metas semanais'], ['mes', 'Metas mensais'], ['ano', 'Metas anuais']];
   $('#page-metas').innerHTML = `<div class="pagewrap">
-    <div class="ph-h glass"><div><h2>Metas de distribuição</h2><p>Defina metas diárias, semanais, mensais e anuais por produto, marca, setor, clínica ou sócio (CW e IK). O progresso usa as saídas registradas; para contar por sócio, marque na clínica qual sócio a atende. As metas marcadas "No galpão 3D" aparecem no topo do galpão.</p></div><button class="btn" id="newGoal">+ Nova meta</button></div>
+    <div class="ph-h glass"><div><h2>Metas de distribuição</h2><p>Defina metas diárias, semanais, mensais e anuais por produto, marca, setor, clínica ou sócio (CW e IK). O progresso soma as saídas registradas e o que você registrar à mão em "+ Registrar"; para contar por sócio, marque na clínica qual sócio a atende. As metas marcadas "No galpão 3D" aparecem no topo do galpão.</p></div><button class="btn" id="newGoal">+ Nova meta</button></div>
     ${groups.map(([p, t]) => { const list = Store.data.goals.filter(g => g.period === p); return `<div class="box glass"><h3>${t}</h3>
-      ${list.length ? `<div class="grid g3">${list.map(g => { const { cur, pct } = goalProgress(g); const f = v => goalFmt(g, v); return `<div class="goal glass"><div class="hd"><div><b>${esc(g.name || scopeLabel(g))}</b><div style="font-size:.74rem;color:#64748b">${scopeLabel(g)} · ${METRIC_LABEL[g.metric] || 'Unidades'}${g.hud ? ' · No galpão 3D' : ''}</div></div><span style="font-weight:800">${pct.toFixed(0)}%</span></div>
+      ${list.length ? `<div class="grid g3">${list.map(g => { const { cur, pct } = goalProgress(g); const f = v => goalFmt(g, v); return `<div class="goal glass"><div class="hd"><div><b>${esc(g.name || scopeLabel(g))}</b><div style="font-size:.74rem;color:#64748b">${scopeLabel(g)} · ${METRIC_LABEL[g.metric] || 'Unidades'}${g.hud ? ' · No galpão 3D' : ''}${g.mapaRef ? ` · No mapa${mapaNodeOf(g) ? ': ' + esc(mapaNodeOf(g).text) : ''}` : ''}</div></div><span style="font-weight:800">${pct.toFixed(0)}%</span></div>
         <div class="prog ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></div><div style="font-size:.78rem;color:#475569">${f(cur)} de ${f(g.target)} · faltam ${f(Math.max(0, g.target - cur))}</div>
-        <div class="row" style="margin-top:4px"><button class="btn sm lt" data-edit-goal="${g.id}">Editar</button><button class="btn sm red" data-del-goal="${g.id}">Excluir</button></div></div>`; }).join('')}</div>` : '<div class="empty">Nenhuma meta ainda.</div>'}</div>`; }).join('')}
+        <div class="row" style="margin-top:4px"><button class="btn sm" data-add-goal="${g.id}" title="Somar o que já foi feito">+ Registrar</button>${g.metric !== 'valor' ? `<button class="btn sm lt" data-plus1="${g.id}" title="Somar 1">+1</button>` : ''}<button class="btn sm lt" data-edit-goal="${g.id}">Editar</button><button class="btn sm red" data-del-goal="${g.id}">Excluir</button></div></div>`; }).join('')}</div>` : '<div class="empty">Nenhuma meta ainda.</div>'}</div>`; }).join('')}
     ${mapaGoalsHTML()}
   </div>`;
   $('#newGoal').onclick = () => openGoal();
   $$('[data-edit-goal]').forEach(b => b.onclick = () => openGoal(Store.data.goals.find(g => g.id === b.dataset.editGoal)));
+  $$('[data-add-goal]').forEach(b => b.onclick = () => openGoalEntry(Store.data.goals.find(g => g.id === b.dataset.addGoal)));
+  $$('[data-plus1]').forEach(b => b.onclick = () => addGoalEntry(Store.data.goals.find(g => g.id === b.dataset.plus1), 1, today(), ''));
   $$('[data-del-goal]').forEach(b => b.onclick = () => { if (!confirmInline(b)) return; Store.data.goals = Store.data.goals.filter(g => g.id !== b.dataset.delGoal); Store.save(); renderGoals(); });
 }
 function scopeValueField(scope, value) {
@@ -622,6 +657,16 @@ function scopeValueField(scope, value) {
   if (scope === 'socio') return `<select id="gVal">${['CW', 'IK'].map(s => `<option ${s === value ? 'selected' : ''}>${s}</option>`).join('')}</select>`;
   return '<input disabled value="Todos os produtos">';
 }
+function mapaLinkOptions(g) {
+  const cur = g.mapaRef ? g.mapaRef.m + '|' + g.mapaRef.n : '';
+  let found = false;
+  const opts = (mapaGoals || []).map(mg => `<optgroup label="${esc(mg.mapa + ' · ' + mg.title)}">${[{ id: mg.nodeId, text: mg.title, d: 0 }, ...mg.items.map(i => ({ ...i, d: i.d + 1 }))].map(i => { const v = mg.mapaId + '|' + i.id; if (v === cur) found = true; return `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${'  '.repeat(i.d)}${esc(i.text)}</option>`; }).join('')}</optgroup>`).join('');
+  return opts + (cur && !found ? `<option value="${esc(cur)}" selected>Tópico ligado (entre para ver o nome)</option>` : '');
+}
+function mapaRefFrom(v, g) {
+  if (!v) return (g.mapaRef || g.mapaUnlinked) && SEED_LINKS[g.id] ? { mapaUnlinked: true } : {};
+  const [m, n] = v.split('|'); return { mapaRef: { m, n } };
+}
 function openGoal(g) {
   g = g || { period: 'mes', scope: 'total', metric: 'unidades', target: 100 };
   openModal(`<h3>${g.id ? 'Editar meta' : 'Nova meta'}</h3>
@@ -631,13 +676,14 @@ function openGoal(g) {
     <div class="f2"><div class="f"><label>Aplicar a</label><select id="gScope"><option value="total">Todo o estoque</option><option value="setor">Setor</option><option value="marca">Marca</option><option value="produto">Produto</option><option value="clinica">Clínica</option><option value="socio">Sócio (CW ou IK)</option></select></div>
     <div class="f"><label>Seleção</label><div id="gValWrap">${scopeValueField(g.scope, g.value)}</div></div></div>
     <div class="f"><label>Meta</label><input id="gTarget" type="number" min="1" step="1" value="${g.target}"></div>
+    <div class="f"><label>Mostrar o progresso no mapa mental</label><select id="gMapa"><option value="">Não mostrar</option>${mapaLinkOptions(g)}</select></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:.85rem;font-weight:700;margin:-2px 0 8px;cursor:pointer"><input type="checkbox" id="gHud" ${g.hud ? 'checked' : ''} style="width:18px;height:18px;accent-color:#3b82f6"> Mostrar no topo do galpão 3D</label>
     <div class="row" style="justify-content:flex-end"><button class="btn lt" data-close>Cancelar</button><button class="btn" id="gSave">Salvar meta</button></div>`, body => {
     body.querySelector('#gPer').value = g.period; body.querySelector('#gMet').value = g.metric; body.querySelector('#gScope').value = g.scope;
     body.querySelector('#gScope').onchange = e => body.querySelector('#gValWrap').innerHTML = scopeValueField(e.target.value);
     body.querySelector('#gSave').onclick = () => {
       const scope = body.querySelector('#gScope').value; const vEl = body.querySelector('#gVal');
-      const ng = { id: g.id || uid(), name: body.querySelector('#gName').value.trim(), period: body.querySelector('#gPer').value, metric: body.querySelector('#gMet').value, scope, value: vEl && !vEl.disabled ? vEl.value : null, target: Math.max(1, parseFloat(body.querySelector('#gTarget').value) || 1), hud: body.querySelector('#gHud').checked, ...(g.from ? { from: g.from } : {}) };
+      const ng = { id: g.id || uid(), name: body.querySelector('#gName').value.trim(), period: body.querySelector('#gPer').value, metric: body.querySelector('#gMet').value, scope, value: vEl && !vEl.disabled ? vEl.value : null, target: Math.max(1, parseFloat(body.querySelector('#gTarget').value) || 1), hud: body.querySelector('#gHud').checked, ...(g.from ? { from: g.from } : {}), ...(g.entries ? { entries: g.entries } : {}), ...mapaRefFrom(body.querySelector('#gMapa').value, g) };
       const i = Store.data.goals.findIndex(x => x.id === ng.id); if (i >= 0) Store.data.goals[i] = ng; else Store.data.goals.push(ng);
       Store.save(); closeModal(); rerenderPage(); toast('Meta salva');
     };
@@ -810,7 +856,7 @@ function mergeData(local, remote) {
 }
 function applyData(d) {
   d = Object.assign({}, d); delete d.rev;
-  localStorage.setItem(KEY, JSON.stringify(d)); Store.load(); renderTopValue(); rerenderPage();
+  localStorage.setItem(KEY, JSON.stringify(d)); Store.load(); renderTopValue(); rerenderPage(); queueMapaProgress();
 }
 function onRemote(row) {
   if (!row || !row.dados) return;
@@ -848,19 +894,79 @@ async function loadMapaGoals() {
   const { data, error } = await sb.from('mapas').select('id,nome,dono_nome,dados').order('atualizado_em', { ascending: false }).limit(60);
   if (error) { mapaErr = 'Não consegui ler os mapas mentais.'; mapaGoals = []; }
   else {
-    mapaErr = ''; mapaGoals = [];
+    mapaErr = ''; mapaGoals = []; mapaRaw = data || [];
     for (const m of data || []) {
       const S = m.dados; if (!S || !Array.isArray(S.nodes)) continue;
       const N = id => S.nodes.find(n => n.id === id);
       const kids = id => (S.edges || []).filter(e => e.tree && e.a === id).map(e => N(e.b)).filter(Boolean);
       for (const n of S.nodes) {
         if (n.root || !/\bmetas?\b/.test(semAcento(n.text))) continue;
-        const items = []; const walk = (x, d) => kids(x.id).forEach(k => { items.push({ text: k.text, amt: k.amt, done: !!k.done, who: k.who, when: k.when, d }); walk(k, d + 1); });
-        walk(n, 0); mapaGoals.push({ mapaId: m.id, mapa: m.nome, title: n.text, items });
+        const items = []; const walk = (x, d) => kids(x.id).forEach(k => { items.push({ id: k.id, text: k.text, amt: k.amt, done: !!k.done, who: k.who, when: k.when, prog: k.prog, d }); walk(k, d + 1); });
+        walk(n, 0); mapaGoals.push({ mapaId: m.id, mapa: m.nome, nodeId: n.id, title: n.text, items });
       }
     }
+    linkSeedGoals();
   }
   if (currentTab === 'metas') renderGoals();
+  queueMapaProgress();
+}
+
+// ---------------- Progresso das metas escrito no mapa mental ----------------
+// cada meta pode estar ligada a um tópico do mapa (goal.mapaRef = { m: id do mapa, n: id do tópico });
+// o estoque grava ali o progresso (node.prog) e o mapa mostra a barra no próprio tópico.
+var mapaRaw = [], progT = null, progBusy = false;
+const SEED_LINKS = {
+  'mapa-anual-100': n => /^100 clinicas/.test(n.t),
+  'mapa-anual-ik-clinicas': n => /^50 clinicas ik/.test(n.t),
+  'mapa-anual-cw-clinicas': n => /^50 clinicas cw/.test(n.t),
+  'mapa-anual-ik-pecas': n => /mil pecas/.test(n.t) && /^50 clinicas ik/.test(n.p),
+  'mapa-anual-cw-pecas': n => /mil pecas/.test(n.t) && /^50 clinicas cw/.test(n.p),
+  'mapa-x1-cw': n => /^cw: ?50 pecas/.test(n.t),
+  'mapa-x1-ik': n => /^ik: ?50 pecas/.test(n.t),
+};
+function linkSeedGoals() {
+  let changed = false;
+  for (const g of Store.data.goals) {
+    const test = SEED_LINKS[g.id]; if (!test || g.mapaRef || g.mapaUnlinked) continue;
+    for (const m of mapaRaw) {
+      const S = m.dados; if (!S || !Array.isArray(S.nodes)) continue;
+      const parent = id => { const e = (S.edges || []).find(e => e.tree && e.b === id); return e ? S.nodes.find(x => x.id === e.a) : null; };
+      const hit = S.nodes.find(n => test({ t: semAcento(n.text).trim(), p: semAcento(parent(n.id)?.text || '').trim() }));
+      if (hit) { g.mapaRef = { m: m.id, n: hit.id }; changed = true; break; }
+    }
+  }
+  if (changed) Store.save();
+}
+function mapaNodeOf(g) {
+  if (!g.mapaRef) return null; const m = mapaRaw.find(x => x.id === g.mapaRef.m);
+  return m && m.dados && Array.isArray(m.dados.nodes) ? m.dados.nodes.find(n => n.id === g.mapaRef.n) || null : null;
+}
+function progOf(g) {
+  const { cur } = goalProgress(g);
+  return { cur: Math.round(cur * 100) / 100, target: g.target, unit: g.metric === 'valor' ? 'R$' : g.metric === 'clinicas' ? 'clínicas' : 'un.', meta: g.name || scopeLabel(g) };
+}
+function queueMapaProgress() { if (!syncUser) return; clearTimeout(progT); progT = setTimeout(pushMapaProgress, 1500); }
+async function pushMapaProgress() {
+  if (!sb || !syncUser || progBusy) return; progBusy = true;
+  try {
+    const byMapa = {};
+    for (const g of Store.data.goals) if (g.mapaRef) (byMapa[g.mapaRef.m] = byMapa[g.mapaRef.m] || []).push(g);
+    for (const [mid, goals] of Object.entries(byMapa)) {
+      const { data, error } = await sb.from('mapas').select('dados').eq('id', mid).maybeSingle();
+      if (error || !data || !data.dados || !Array.isArray(data.dados.nodes)) continue;
+      const d = data.dados; let changed = false;
+      for (const g of goals) {
+        const n = d.nodes.find(x => x.id === g.mapaRef.n); if (!n) continue;
+        const pr = progOf(g), old = n.prog || {};
+        if (old.cur !== pr.cur || old.target !== pr.target || old.unit !== pr.unit || old.meta !== pr.meta) { n.prog = { ...pr, at: new Date().toISOString() }; changed = true; }
+      }
+      if (!changed) continue;
+      d.rev = 'estoque:' + CID + ':' + Date.now();
+      const { error: e2 } = await sb.from('mapas').update({ dados: d, rev: d.rev, atualizado_em: new Date().toISOString() }).eq('id', mid);
+      if (e2) console.error('mapa', e2);
+    }
+  } catch (e) { console.error(e); }
+  progBusy = false;
 }
 const amtTxt = a => !a || a.v == null ? '' : a.c === 'USD' ? fmtUSD(a.v * Store.s.rate) : a.c === 'PYG' ? '₲ ' + num(a.v) : fmtBRL(a.v);
 function mapaGoalsHTML() {
