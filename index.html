@@ -2562,7 +2562,7 @@ position: absolute; top: .65rem; left: .65rem;
     .shop-result em { display: block; margin-top: .15rem; color: var(--text); font-size: .74rem; font-style: normal; font-weight: 800; }
 
     .shop-footer { margin-top: 0; padding: 3rem 1.5rem 1.5rem; background: var(--bg); border-top: 1px solid var(--border); }
-    .shop-footer-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr 1.1fr; gap: 2rem; max-width: 1220px; margin: 0 auto; }
+    .shop-footer-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr 1.2fr; gap: 2.4rem; max-width: 1220px; margin: 0 auto; }
     .shop-footer-logo { margin-bottom: .55rem; color: var(--text); font-family: var(--font-display); font-size: 1.6rem; letter-spacing: .16em; }
     .shop-footer p { color: var(--muted); font-size: .76rem; line-height: 1.6; }
     .shop-footer h4 { margin-bottom: .8rem; color: var(--text); font-size: .7rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
@@ -2575,6 +2575,8 @@ position: absolute; top: .65rem; left: .65rem;
     .shop-social svg { width: 17px; height: 17px; }
     .shop-pay { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
     .shop-pay span { padding: .35rem .6rem; border: 1px solid var(--border-light); border-radius: .45rem; background: var(--bg-card); color: var(--muted-dark); font-size: .66rem; font-weight: 800; }
+    .shop-footer ul { gap: .5rem; }
+    .shop-footer h4.shop-footer-sub { margin-top: 1.6rem; }
     .shop-footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; max-width: 1220px; margin: 2.2rem auto 0; padding-top: 1.1rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .68rem; }
 
     @media (max-width: 900px) {
@@ -2595,7 +2597,7 @@ position: absolute; top: .65rem; left: .65rem;
       .shop-footer-grid { grid-template-columns: 1fr; gap: 1.8rem; text-align: center; }
       .shop-footer-grid > :first-child, .shop-footer-grid > :last-child { grid-column: auto; }
       .shop-footer ul { justify-items: center; }
-      #shop-footer-brands { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem .9rem; }
+      #shop-footer-brands, .shop-footer [data-footer-group] { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem .9rem; }
       .shop-social, .shop-pay { justify-content: center; }
       .shop-footer li button, .shop-footer li a { text-align: center; }
       .shop-footer-bottom { flex-direction: column; align-items: center; text-align: center; }
@@ -3492,8 +3494,14 @@ position: absolute; top: .65rem; left: .65rem;
       </div>
     </div>
     <div>
-      <h4 data-shop-t="brands">Marcas</h4>
-      <ul id="shop-footer-brands"></ul>
+      <h4>Peptídeos</h4>
+      <ul id="shop-footer-brands" data-group="pep"></ul>
+    </div>
+    <div>
+      <h4>Estética</h4>
+      <ul data-footer-group="est"></ul>
+      <h4 class="shop-footer-sub">Beleza</h4>
+      <ul data-footer-group="bel"></ul>
     </div>
     <div>
       <h4 data-shop-t="support">Atendimento</h4>
@@ -3505,9 +3513,7 @@ position: absolute; top: .65rem; left: .65rem;
         <li><button type="button" data-shop-tab="profile" data-shop-t="contact">Contato</button></li>
         <li><a id="shop-footer-wa" href="#" target="_blank" rel="noopener noreferrer">WhatsApp</a></li>
       </ul>
-    </div>
-    <div>
-      <h4 data-shop-t="policies">Políticas</h4>
+      <h4 class="shop-footer-sub" data-shop-t="policies">Políticas</h4>
       <ul>
         <li><button type="button" data-shop-policy="terms" data-shop-t="terms">Termos de uso</button></li>
         <li><button type="button" data-shop-policy="returns" data-shop-t="returns">Trocas e devoluções</button></li>
@@ -3520,7 +3526,7 @@ position: absolute; top: .65rem; left: .65rem;
       <p data-shop-t="shipText">Capital de SP: entrega expressa em até 3 horas por R$ 50. Demais CEPs: frete calculado no checkout. Grátis a partir de 3 produtos New Life.</p>
     </div>
   </div>
-  <div class="shop-footer-bottom"><span>© <span id="shop-year">2026</span> Buy Club US. <span data-shop-t="rights">Todos os direitos reservados.</span></span><span data-shop-t="footerTag">Qualidade e tecnologia em peptídeos.</span></div>
+  <div class="shop-footer-bottom"><span>© <span>2024</span> Buy Club US. <span data-shop-t="rights">Todos os direitos reservados.</span></span><span data-shop-t="footerTag">Qualidade e tecnologia em peptídeos.</span></div>
 </footer>
 
 <div class="shop-search" id="shop-search" role="dialog" aria-modal="true" aria-label="Buscar produtos" hidden>
@@ -7210,7 +7216,15 @@ applyI18n(); renderCatBar(); renderProducts(); if (catsListEl) renderCatsView();
     const activeCat = cats.find(c => c.id === currentCat);
     const pc = $('shop-pick-current'); if (pc) pc.textContent = activeCat ? getCategoryLabel(activeCat) : '';
     const fb = $('shop-footer-brands');
-    if (fb) fb.innerHTML = cats.map(c => `<li><button type="button" data-shop-brand="${esc(c.id)}">${esc(getCategoryLabel(c))}</button></li>`).join('');
+    if (fb) {
+      const EST = ['estetica','ahcorporal','ahfacial','bioestimuladores','skinbooster','pdrn','capilar','lipoenzimatica'], BEL = ['cosmeticos','coreanos','perfumes'];
+      const FIX = { newlife: 'New Life', zphc: 'ZPHC', tg: 'TG', tirzec: 'Tirzec', lipoless: 'Lipoless', pdrn: 'PDRN', coreanos: 'Coreanos' };
+      const lab = c => FIX[c.id] || getCategoryLabel(c);
+      const li = list => list.map(c => `<li><button type="button" data-shop-brand="${esc(c.id)}">${esc(lab(c))}</button></li>`).join('');
+      fb.innerHTML = li(cats.filter(c => !EST.includes(c.id) && !BEL.includes(c.id)));
+      const fe = document.querySelector('[data-footer-group="est"]'); if (fe) fe.innerHTML = li(EST.map(id => cats.find(c => c.id === id)).filter(Boolean));
+      const fbl = document.querySelector('[data-footer-group="bel"]'); if (fbl) fbl.innerHTML = li(BEL.map(id => cats.find(c => c.id === id)).filter(Boolean));
+    }
     const activeChip = collections.querySelector('.is-active');
     if (activeChip && collections.scrollWidth > collections.clientWidth) collections.scrollLeft += activeChip.getBoundingClientRect().left - collections.getBoundingClientRect().left - 12;
   }
@@ -7330,7 +7344,7 @@ applyI18n(); renderCatBar(); renderProducts(); if (catsListEl) renderCatsView();
     $('shop-menu-btn')?.setAttribute('aria-label', st('menu'));
     const fw = $('shop-footer-wa');
     if (fw && typeof waLink === 'function') fw.href = waLink(typeof directWaMessage === 'string' ? directWaMessage : 'Olá!', WA_PHONE);
-    const yr = $('shop-year'); if (yr) yr.textContent = String(new Date().getFullYear());
+    
     placeSecure(document.querySelector('.shop-footer .shop-pay')?.parentElement, 'beforeend', true);
     const coErr = $('checkout-error');
     if (coErr) { document.querySelector('.checkout-form > [data-shop-secure]')?.remove(); coErr.insertAdjacentHTML('beforebegin', window.shopSecureHtml(false)); }
