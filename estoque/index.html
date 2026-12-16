@@ -205,6 +205,49 @@ td{padding:.5rem .4rem;border-bottom:1px solid var(--line);vertical-align:middle
 .ck-acts .btn.main{background:#f8fafc;color:#0f172a}
 .ck-acts .btn:active{transform:scale(.97)}
 .ck-sec{margin-top:12px;font-size:.6rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+/* ===== Organização dos cards (v7) ===== */
+.phd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ttl .tr{display:inline-flex;align-items:center;gap:8px}
+.fold{border:0;background:rgba(255,255,255,.08);color:#cbd5e1;width:24px;height:22px;border-radius:7px;cursor:pointer;display:inline-grid;place-items:center;flex:none;padding:0;pointer-events:auto}
+.fold:hover{background:rgba(255,255,255,.18);color:#fff}
+.fold::before{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.folded .fold::before{transform:translateX(-1px) rotate(-45deg)}
+.side{max-height:calc(56vh - 70px)}
+body.f-team .side{max-height:calc(100vh - 160px)}
+#teamList{max-height:calc(44vh - 70px);overflow:auto;scrollbar-width:thin}
+body.f-side #teamList{max-height:calc(100vh - 230px)}
+#side.folded{width:auto;min-width:210px}
+#side.folded .res,#side.folded .tree,#side.folded .search{display:none}
+#side.folded .hd{padding:10px 10px 10px 14px}
+#team.folded{width:auto;min-width:210px;padding:9px 10px 9px}
+#team.folded #teamList{display:none}
+#team.folded .ttl{padding:0 0 0 4px;gap:12px}
+#feed.folded{width:auto;min-width:0;right:auto}
+#feed.folded #feedList{display:none}
+#feed.folded .ttl{padding:0 0 0 4px;gap:12px}
+.mini{pointer-events:auto;cursor:crosshair}
+.mini .fold{position:absolute;right:8px;top:6px;z-index:2}
+#mini.folded{width:auto;height:auto;padding:9px 40px 9px 12px;cursor:default;background:var(--glass);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border:1px solid var(--glass-border)}
+#mini.folded .ttl{position:static}
+#mini.folded .fold{top:50%;transform:translateY(-50%)}
+.view{gap:4px;padding:5px}
+.view .sep{width:1px;height:22px;background:rgba(255,255,255,.14);margin:0 3px}
+.view .ib{min-width:34px;height:32px;padding:0 .5rem}
+.vmode button{padding:.38rem .6rem}
+.nav{top:auto;bottom:216px}
+.card{top:134px;max-height:calc(100% - 146px)}
+.helppop{top:134px;right:12px;width:280px;padding:.8rem .9rem;z-index:31;font-size:.78rem}
+.helppop[hidden]{display:none}
+.helppop dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:.3rem 0 .5rem}
+.helppop dt{font-weight:800;color:#e2e8f0;white-space:nowrap}.helppop dd{margin:0;color:#94a3b8}
+.helppop p{margin:0;color:#94a3b8;font-size:.72rem;line-height:1.4}
+#hud.hud{left:300px;right:490px;transform:none;max-width:none;justify-content:center}
+#hud.hud .g{min-width:0;flex:1 1 0;max-width:260px}
+#hud.hud.folded{right:auto;left:50%;transform:translateX(-50%)}
+.hud .hfold{white-space:nowrap;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--glass-border);cursor:pointer;font-weight:800;font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:#cbd5e1}
+.hud .hfold .fold{width:20px;height:20px;background:none}
+.hud.folded .g{display:none}
+body.clean #helpPop{display:none!important}
 /* ===== Sincronização com o banco ===== */
 .ib.sync{gap:6px;display:inline-flex;align-items:center;font-size:.7rem}
 .ib.sync i{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:none}
@@ -244,6 +287,7 @@ body.clean #hud,body.clean #feed{display:none!important}
   .feed{width:auto;right:264px;min-width:0}
   .stats{display:none}
   .mini{bottom:12px}
+  .nav{bottom:184px}
 }
 @media print{
   :root{--ink:#0f172a;--muted:#64748b;--line:rgba(15,23,42,.1)}
@@ -263,8 +307,14 @@ body.clean #hud,body.clean #feed{display:none!important}
   .side.open{display:flex}
   .team{display:none}.team.open{display:block;left:8px;right:8px;width:auto;bottom:12px}
   .mini,.stats{display:none}
-  .view{top:124px;right:8px}
-  .lvlpop{top:172px;right:8px}
+  .view{top:124px;right:8px;flex-direction:column}
+  .view .sep{width:22px;height:1px;margin:2px 0}
+  .vmode{flex-direction:column}
+  #tFull,#tHelp,#helpPop{display:none!important}
+  #hud.hud{left:56px;right:56px}
+  #hud.hud.folded{left:56px;right:auto;transform:none}
+  .card{top:auto}
+  .lvlpop{top:124px;right:56px}
   .nav{display:none}
   .toast{top:246px;max-width:calc(100% - 24px);text-align:center}
   .mobile-toggle{display:flex;position:fixed;left:8px;top:124px;z-index:16;gap:6px;padding:6px;flex-direction:column}
@@ -312,7 +362,7 @@ body.clean #hud,body.clean #feed{display:none!important}
 <!-- 3D view panels -->
 <aside class="panel side glass" id="side">
   <div class="hd">
-    <h4>Setores e marcas</h4>
+    <div class="phd"><h4>Setores e marcas</h4><button class="fold" data-fold="side" title="Encolher"></button></div>
     <input class="search" id="search" type="search" placeholder="Buscar produto no estoque…" autocomplete="off">
   </div>
   <div class="res" id="results"></div>
@@ -327,16 +377,42 @@ body.clean #hud,body.clean #feed{display:none!important}
 </div>
 
 <div class="panel view glass" id="viewBar">
-  <button class="ib on" data-mode="3d">3D</button>
-  <button class="ib" data-mode="2d">2D</button>
-  <button class="ib" id="tLabels" title="Nomes da equipe">
+  <div class="seg vmode"><button class="on" data-mode="3d" title="Visão 3D (tecla 3)">3D</button><button data-mode="2d" title="Planta 2D (tecla 2)">2D</button></div>
+  <span class="sep"></span>
+  <button class="ib" id="tLabels" title="Nomes da equipe (tecla N)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
-  <button class="ib" id="tSpeed" title="Velocidade">1×</button>
-  <button class="ib" id="tDay" title="Dia / noite"></button>
-  <button class="ib" id="tClean" title="Esconder os cards para ver o mapa">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg></button>
+  <button class="ib" id="tDay" title="Dia / noite (tecla L)"></button>
   <button class="ib" id="tLvl" title="Altura das prateleiras">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
+  <button class="ib" id="tSpeed" title="Velocidade da simulação">1×</button>
+  <span class="sep"></span>
+  <button class="ib" id="tHome" title="Visão geral (tecla H)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
+  <button class="ib" id="tPhoto" title="Salvar foto do galpão (tecla P)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg></button>
+  <button class="ib" id="tFull" title="Tela cheia (tecla F)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <span class="sep"></span>
+  <button class="ib" id="tClean" title="Esconder todos os cards (tecla C)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg></button>
+  <button class="ib" id="tHelp" title="Atalhos do teclado (tecla ?)">?</button>
+</div>
+<div class="panel glass helppop" id="helpPop" hidden>
+  <div class="lvlhd">Atalhos do galpão</div>
+  <dl>
+    <dt>W A S D / setas</dt><dd>Andar pelo galpão</dd>
+    <dt>Q / E</dt><dd>Girar</dd>
+    <dt>+ / −</dt><dd>Aproximar e afastar</dd>
+    <dt>H</dt><dd>Visão geral</dd>
+    <dt>2 / 3</dt><dd>Planta 2D / visão 3D</dd>
+    <dt>N</dt><dd>Nomes da equipe</dd>
+    <dt>L</dt><dd>Dia ou noite</dd>
+    <dt>F</dt><dd>Tela cheia</dd>
+    <dt>P</dt><dd>Salvar foto</dd>
+    <dt>C</dt><dd>Esconder todos os cards</dd>
+    <dt>Esc</dt><dd>Fechar o card aberto</dd>
+  </dl>
+  <p>Clique no minimapa para ir até aquele ponto. Cada card tem o seu botão de encolher.</p>
 </div>
 <div class="panel glass lvlpop" id="lvlPop" hidden>
   <div class="lvlhd">Altura das prateleiras</div>
@@ -356,14 +432,14 @@ body.clean #hud,body.clean #feed{display:none!important}
 </div>
 
 <section class="panel team glass" id="team">
-  <div class="ttl"><span>Equipe no galpão</span><span id="teamCount"></span></div>
+  <div class="ttl"><span>Equipe no galpão</span><span class="tr"><span id="teamCount"></span><button class="fold" data-fold="team" title="Encolher"></button></span></div>
   <div id="teamList"></div>
 </section>
 
-<div class="panel mini glass" id="mini"><span class="ttl">Mapa</span></div>
+<div class="panel mini glass" id="mini"><span class="ttl">Mapa</span><button class="fold" data-fold="mini" title="Encolher"></button></div>
 <div class="panel stats glass" id="stats"></div>
 <div class="panel hud" id="hud"></div>
-<section class="panel feed glass" id="feed"><div class="ttl"><span><i></i>Ao vivo no galpão</span><span id="feedCount"></span></div><div id="feedList"></div></section>
+<section class="panel feed glass" id="feed"><div class="ttl"><span><i></i>Ao vivo no galpão</span><span class="tr"><span id="feedCount"></span><button class="fold" data-fold="feed" title="Encolher"></button></span></div><div id="feedList"></div></section>
 
 <div class="card glass" id="card"></div>
 

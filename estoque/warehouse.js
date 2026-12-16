@@ -1014,7 +1014,7 @@ function makePPE() {
 const PREFIX = { pep: 'PEP', kor: 'COR', cos: 'COS', perf: 'PRF' };
 export function createWarehouse({ container, labelsEl, miniEl, onSelect, onAgents, onStats, onEvent }) {
   const isMobile = matchMedia('(max-width: 760px)').matches;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.6 : 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = !isMobile;
@@ -3772,7 +3772,7 @@ function soften(root) { const seen = new Set(); root.traverse(o => { const ms = 
     const w = container.clientWidth, h = container.clientHeight;
     renderer.setSize(w, h); labelRenderer.setSize(w, h); post.setSize(w, h);
     persp.aspect = w / h; persp.updateProjectionMatrix(); fitCameras();
-    miniRect = miniEl && getComputedStyle(miniEl).display !== 'none' && !document.body.classList.contains('clean') ? miniEl.getBoundingClientRect() : null;
+    miniRect = miniEl && getComputedStyle(miniEl).display !== 'none' && !document.body.classList.contains('clean') && !miniEl.classList.contains('folded') ? miniEl.getBoundingClientRect() : null;
   }
   addEventListener('resize', resize);
   const camMarker = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
@@ -3879,6 +3879,13 @@ function soften(root) { const seen = new Set(); root.traverse(o => { const ms = 
       soften(scene); flatten(scene); batcher.start();
     },
     setMode, nav, home: () => { state.follow = null; home(); },
+    // clique no minimapa: leva a câmera para o ponto clicado
+    goMini(cx, cy) {
+      if (!miniRect || !miniRect.width) return false;
+      const v = new THREE.Vector3((cx - miniRect.left) / miniRect.width * 2 - 1, -((cy - miniRect.top) / miniRect.height) * 2 + 1, 0).unproject(miniCam);
+      state.follow = null; flyTo(new THREE.Vector3(v.x, controls.target.y, v.z), null); return true;
+    },
+    snapshot() { return renderer.domElement.toDataURL('image/png'); },
     setLevels(n) { state.levelMax = n; applyLevels(); },
     view(t, p) { state.follow = null; flyTo(new THREE.Vector3(...t), new THREE.Vector3(...p), null, true); },
     setSpeed(s) { state.speed = s; },
