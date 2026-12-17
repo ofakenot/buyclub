@@ -6502,6 +6502,14 @@ renderPreFeatured();
     window.__openOrderOnLoad = orderLinkId;
     return;
   }
+  const sharedCat = (() => { try { const q = new URLSearchParams(location.search); return q.get('aba') || q.get('categoria') ? { aba: q.get('aba') || '', cat: q.get('categoria') || '' } : null; } catch (e) { return null; } })();
+  if (sharedCat) {
+    if (intro) intro.remove();
+    document.body.classList.remove('nl-intro-open');
+    closePrePage();
+    window.__openCatOnLoad = sharedCat;
+    return;
+  }
   const sharedProductId = getSharedProductId();
   if (sharedProductId) {
     if (intro) intro.remove();
@@ -8575,6 +8583,17 @@ applyI18n(); renderCatBar(); renderProducts(); if (catsListEl) renderCatsView();
 .dept-tabs-inner { display: inline-flex; gap: .3rem; padding: .3rem; border: 1px solid var(--border-light); border-radius: 999px; background: rgba(255,255,255,.72); box-shadow: 0 6px 18px -12px rgba(15,23,42,.35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .dept-tab { display: inline-flex; align-items: center; gap: .45rem; height: 2.6rem; padding: 0 1.25rem; border: 0; border-radius: 999px; background: transparent; color: var(--muted-dark); font: inherit; font-size: .82rem; font-weight: 800; letter-spacing: .02em; cursor: pointer; transition: background .2s, color .2s; white-space: nowrap; }
 .dept-tab svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.sec-share-wrap { position: relative; display: inline-flex; margin-left: .55rem; vertical-align: middle; z-index: 6; }
+.sec-share { display: inline-flex; align-items: center; gap: .35rem; height: 2.1rem; padding: 0 .8rem; border: 1px solid var(--border); border-radius: 999px; background: rgba(255,255,255,.88); color: #263241; font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; }
+.sec-share:hover { background: #fff; }
+@media (min-width: 621px) { .section-top .sec-share-wrap { margin-right: auto; margin-left: .9rem; } }
+.sec-share svg { width: 1rem; height: 1rem; }
+.sec-share-menu { position: absolute; top: calc(100% + .4rem); left: 0; min-width: 15rem; padding: .35rem; border: 1px solid var(--border-light); border-radius: .9rem; background: #fff; box-shadow: 0 16px 36px -16px rgba(15,23,42,.45); }
+.sec-share-menu[hidden] { display: none; }
+.sec-share-menu button { display: block; width: 100%; padding: .6rem .75rem; border: 0; border-radius: .6rem; background: none; color: var(--text); font: inherit; font-size: .8rem; font-weight: 600; text-align: left; cursor: pointer; }
+.sec-share-menu button:hover { background: #f1f5f9; }
+.sec-share-menu small { display: block; color: var(--muted); font-size: .68rem; font-weight: 500; }
+@media (max-width: 620px) { .sec-share span { display: none; } .sec-share { width: 2.1rem; padding: 0; justify-content: center; } .sec-share-menu { left: 0; right: auto; } }
 .dept-tab b { font-size: .68rem; font-weight: 700; opacity: .6; }
 .dept-tab:hover { color: var(--text); }
 .dept-tab.is-active { background: #111; color: #fff; }
@@ -8784,6 +8803,78 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
     });
   }
   window.buyclubSetCosType = k => { fType = k || ''; renderProducts(); };
+
+  /* Links de compartilhar das abas e categorias: /c/<slug> (prévia com fotos) ou ?aba= / ?categoria= */
+  const DEPT_SLUG = { pep: 'peptideos', est: 'estetica', kor: 'coreanos', cos: 'cosmeticos', perf: 'perfumes' };
+  const CAT_SLUG = { estetica: 'toxina-botulinica', ahcorporal: 'acido-hialuronico-corporal', ahfacial: 'acido-hialuronico-facial', lipoenzimatica: 'lipo-enzimatica', newlife: 'new-life' };
+  const catSlug = id => CAT_SLUG[id] || id;
+  window.BUYCLUB_SHARE = { DEPT_SLUG, CAT_SLUG, EST_CATS, CAT_DEPT, deptOf };
+  const liveSite = () => /^https?:$/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname);
+  function shareUrl(kind, slug) {
+    if (liveSite()) return `${location.origin}/c/${slug}`;
+    const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set(kind === 'dept' ? 'aba' : 'categoria', slug); return u.toString();
+  }
+  function shareMsg(title, n, extra, url) {
+    return [
+      `*${title}* · Buy Club`,
+      `${n} ${n === 1 ? 'produto original' : 'produtos originais'}, separados para envio imediato.`,
+      ...(extra ? ['', extra] : []),
+      '',
+      '🔒 Checkout seguro',
+      '💳 Até 12x no cartão',
+      '🚚 Envio imediato para todo o Brasil',
+      '',
+      '👉 Toque no link e veja todos os produtos:',
+      url,
+      '',
+      'Dúvidas? Me chama no privado. 🤝'
+    ].join('\n');
+  }
+  const catIds = () => new Set(getCategories().map(c => c.id));
+  async function doShare(kind) {
+    const cats = getCategories();
+    let msg;
+    if (kind === 'dept') {
+      const d = deptOf(currentCat), t = DT.pt;
+      const mine = cats.filter(c => deptOf(c.id) === d);
+      const n = products.filter(p => mine.some(c => c.id === p.category)).length;
+      const extra = mine.length > 1 ? mine.map(c => getCategoryLabel(c)).join(', ') : '';
+      msg = shareMsg(t[d], n, extra, shareUrl('dept', DEPT_SLUG[d]));
+    } else {
+      const c = cats.find(x => x.id === currentCat);
+      const n = products.filter(p => p.category === currentCat).length;
+      msg = shareMsg(c ? getCategoryLabel(c) : currentCat, n, '', shareUrl('cat', catSlug(currentCat)));
+    }
+    if (await copyShareMessage(msg)) showCartToast(shareText('copied'));
+    else window.prompt(shareText('copy'), msg.split('\n').find(l => /^https?:/.test(l)));
+  }
+  const shareIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>';
+  const secTitle = document.getElementById('section-title');
+  const sw = document.createElement('span');
+  sw.className = 'sec-share-wrap';
+  sw.innerHTML = `<button type="button" class="sec-share" aria-haspopup="true">${shareIcon}<span>Compartilhar</span></button><div class="sec-share-menu" hidden></div>`;
+  if (secTitle) secTitle.after(sw);
+  const swBtn = sw.querySelector('.sec-share'), swMenu = sw.querySelector('.sec-share-menu');
+  swBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const d = deptOf(currentCat);
+    if (CAT_DEPT[currentCat]) { doShare('dept'); return; }
+    const c = getCategories().find(x => x.id === currentCat);
+    swMenu.innerHTML = `<button type="button" data-sh="cat">${esc(c ? getCategoryLabel(c) : '')}<small>Link só desta categoria</small></button><button type="button" data-sh="dept">Aba ${esc(L()[d])} inteira<small>Link com todas as categorias da aba</small></button>`;
+    swMenu.hidden = !swMenu.hidden;
+  });
+  swMenu.addEventListener('click', e => { const b = e.target.closest('[data-sh]'); if (!b) return; e.stopPropagation(); swMenu.hidden = true; doShare(b.dataset.sh); });
+  document.addEventListener('click', () => { swMenu.hidden = true; });
+  function openCatFromLink(o) {
+    const bySlug = {}; Object.keys(DEPT_SLUG).forEach(d => { bySlug[DEPT_SLUG[d]] = d; });
+    const ids = catIds();
+    const cat = o.cat && [...ids].find(id => catSlug(id) === o.cat || id === o.cat);
+    if (cat) { currentCat = cat; renderCatBar(); renderProducts(); }
+    else if (o.aba && bySlug[o.aba]) { currentCat = DEPT_CAT[bySlug[o.aba]] || (bySlug[o.aba] === 'est' ? 'estetica' : 'newlife'); renderCatBar(); renderProducts(); }
+    else return;
+    setTimeout(() => { const head = (document.getElementById('shop-header')?.offsetHeight || 60) + 8; if (wrap) window.scrollTo({ top: tabs.getBoundingClientRect().top + window.scrollY - head }); }, 60);
+  }
+  if (window.__openCatOnLoad) { const o = window.__openCatOnLoad; window.__openCatOnLoad = null; setTimeout(() => openCatFromLink(o), 30); }
 
   let lastCat = currentCat;
   const _renderProducts = renderProducts;

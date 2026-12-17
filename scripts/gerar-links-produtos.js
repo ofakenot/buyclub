@@ -97,6 +97,70 @@ ${p.price != null ? `<meta property="product:price:amount" content="${p.price.to
 `;
 }
 
+function groupCardHtml(g) {
+  const src = i => /^(https?|data):/i.test(i) ? i : dataUri(path.join(ROOT, i));
+  const font = (w, f) => `@font-face{font-family:'BC';font-weight:${w};src:url('${dataUri(path.join(__dirname, 'fonts', `InterDisplay-${f}.woff2`))}') format('woff2')}`;
+  const imgs = g.imgs.length ? g.imgs : ['images/favicon.png'];
+  const cells = imgs.map(i => `<div class="c"><img src="${esc(src(i))}" onerror="this.parentNode.remove()"></div>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+${font(300, 'Light')}${font(500, 'Medium')}${font(700, 'Bold')}${font(800, 'ExtraBold')}${font(900, 'Black')}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1200px;height:630px;overflow:hidden;font-family:'BC',Arial,sans-serif;-webkit-font-smoothing:antialiased;background:#fff;display:flex}
+.ph{width:600px;height:630px;padding:22px;background:radial-gradient(80% 70% at 50% 45%,#ffffff 0%,#eef2f8 70%,#e3e9f3 100%);display:grid;gap:14px;grid-template-columns:${imgs.length > 1 ? '1fr 1fr' : '1fr'};grid-auto-rows:1fr}
+.c{background:#fff;border-radius:22px;display:grid;place-items:center;overflow:hidden;box-shadow:0 10px 24px -14px rgba(15,23,42,.35)}
+.c img{max-width:92%;max-height:92%;object-fit:contain}
+${imgs.length === 3 ? '.c:first-child{grid-row:span 2}' : ''}
+.tx{width:600px;height:630px;padding:64px 60px 56px 56px;background:linear-gradient(160deg,#0b1430,#060912);color:#fff;display:flex;flex-direction:column}
+.logo{display:flex;align-items:center;gap:10px;font-weight:900;font-size:34px;letter-spacing:.04em}
+.logo span{font-weight:300;letter-spacing:.3em;font-size:22px;margin-top:4px}
+.k{margin-top:auto;display:inline-block;align-self:flex-start;padding:9px 18px;border-radius:99px;background:rgba(59,130,246,.18);border:1px solid rgba(96,165,250,.5);color:#bfdbfe;font-size:22px;font-weight:700}
+h1{margin-top:22px;font-size:${g.title.length > 22 ? 50 : 64}px;line-height:1.05;font-weight:800;letter-spacing:-.02em}
+.sub{margin-top:18px;font-size:22px;line-height:1.35;color:rgba(226,232,240,.8);font-weight:500;max-height:90px;overflow:hidden}
+.pay{margin-top:22px;font-size:24px;color:rgba(226,232,240,.75);font-weight:500}
+</style></head><body>
+<div class="ph">${cells}</div>
+<div class="tx"><div class="logo">BUY<span>CLUB</span></div>
+<div class="k">${g.n} ${g.n === 1 ? 'produto' : 'produtos'}</div><h1>${esc(g.title)}</h1>${g.sub ? `<div class="sub">${esc(g.sub)}</div>` : ''}
+<div class="pay">Pix ou até 12x no cartão · Todo o Brasil</div></div>
+</body></html>`;
+}
+
+function groupPageHtml(g, imgName) {
+  const title = `${g.title} · ${g.n} ${g.n === 1 ? 'produto' : 'produtos'}`;
+  const desc = `${g.sub ? g.sub + '. ' : ''}Buy Club: produtos originais, Pix ou cartão em até 12x, entrega para todo o Brasil.`;
+  const target = `/?${g.query}`;
+  const url = `${SITE}/c/${g.slug}`;
+  const image = `${SITE}/c/img/${imgName}`;
+  return `<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} | Buy Club</title>
+<meta name="description" content="${esc(desc)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Buy Club">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${image}">
+<meta property="og:image:secure_url" content="${image}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(g.title)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:image" content="${image}">
+<link rel="icon" type="image/png" href="/images/favicon.png">
+<script>location.replace(${JSON.stringify(target)} + location.hash);</script>
+</head><body style="font-family:sans-serif;text-align:center;padding:40px">
+<noscript><meta http-equiv="refresh" content="0; url=${target}"></noscript>
+<p><a href="${target}">Abrir ${esc(g.title)} na Buy Club</a></p>
+</body></html>
+`;
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
@@ -111,6 +175,31 @@ ${p.price != null ? `<meta property="product:price:amount" content="${p.price.to
     promo: p.promo ? { label: p.promo.label, price: p.promo.price, old: p.priceOriginal, active: true }
       : (typeof upcomingPricePromo === 'function' && upcomingPricePromo(p.id)) ? (pr => ({ label: pr.label, price: pr.price, active: false }))(upcomingPricePromo(p.id)) : null
   })));
+  // abas (Peptídeos, Estética...) e categorias: c/<slug>.html
+  const groups = await page.evaluate(() => {
+    const S = window.BUYCLUB_SHARE; if (!S) return [];
+    const T = { pep: 'Peptídeos', est: 'Estética', kor: 'Cosméticos coreanos', cos: 'Cosméticos', perf: 'Perfumes árabes' };
+    const cats = getCategories();
+    const local = arr => arr.slice().sort((x, y) => (/^https?:/.test(x.images[0]) ? 1 : 0) - (/^https?:/.test(y.images[0]) ? 1 : 0));
+    const pick = ps => local(ps.filter(p => p.images && p.images[0])).slice(0, 4).map(p => p.images[0]);
+    const out = [];
+    Object.keys(S.DEPT_SLUG).forEach(d => {
+      const mine = cats.filter(c => S.deptOf(c.id) === d);
+      // uma foto de cada categoria primeiro, para a prévia mostrar a variedade da aba
+      const ps = products.filter(p => mine.some(c => c.id === p.category));
+      const firsts = mine.map(c => local(ps.filter(p => p.category === c.id && p.images && p.images[0]))[0]).filter(Boolean);
+      const imgs = [...new Set([...firsts.map(p => p.images[0]), ...pick(ps)])].slice(0, 4);
+      out.push({ slug: S.DEPT_SLUG[d], query: 'aba=' + S.DEPT_SLUG[d], title: T[d], n: ps.length, sub: mine.length > 1 ? mine.map(c => getCategoryLabel(c)).join(' · ') : '', imgs });
+    });
+    cats.forEach(c => {
+      const slug = S.CAT_SLUG[c.id] || c.id;
+      if (out.some(o => o.slug === slug)) return;
+      const ps = products.filter(p => p.category === c.id);
+      if (!ps.length) return;
+      out.push({ slug, query: 'categoria=' + slug, title: getCategoryLabel(c), n: ps.length, sub: '', imgs: pick(ps) });
+    });
+    return out;
+  });
   await page.close();
   list.forEach(p => { p.brand = BRANDS[p.category] || ''; });
 
@@ -133,6 +222,22 @@ ${p.price != null ? `<meta property="product:price:amount" content="${p.price.to
   // apaga páginas e imagens de produtos que saíram do catálogo ou mudaram
   for (const f of fs.readdirSync(IMG)) if (!keep.has(f)) fs.unlinkSync(path.join(IMG, f));
   for (const f of fs.readdirSync(OUT)) if (f.endsWith('.html') && !keep.has(f)) fs.unlinkSync(path.join(OUT, f));
+  // páginas das abas e categorias
+  const COUT = path.join(ROOT, 'c'), CIMG = path.join(COUT, 'img');
+  fs.mkdirSync(CIMG, { recursive: true });
+  const ckeep = new Set();
+  for (const g of groups) {
+    await card.setContent(groupCardHtml(g), { waitUntil: 'load', timeout: 20000 }).catch(() => {});
+    await card.evaluate(() => document.fonts.ready);
+    await card.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 15000 }).catch(() => {});
+    const buf = await card.screenshot({ type: 'jpeg', quality: 86 });
+    const imgName = `${g.slug}-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8)}.jpg`;
+    fs.writeFileSync(path.join(CIMG, imgName), buf);
+    fs.writeFileSync(path.join(COUT, `${g.slug}.html`), groupPageHtml(g, imgName));
+    ckeep.add(imgName); ckeep.add(`${g.slug}.html`);
+  }
+  for (const f of fs.readdirSync(CIMG)) if (!ckeep.has(f)) fs.unlinkSync(path.join(CIMG, f));
+  for (const f of fs.readdirSync(COUT)) if (f.endsWith('.html') && !ckeep.has(f)) fs.unlinkSync(path.join(COUT, f));
   await browser.close();
-  console.log(`${list.length} links gerados em p/`);
+  console.log(`${list.length} links gerados em p/ e ${groups.length} em c/`);
 })();
