@@ -5080,7 +5080,6 @@ const supplementCatalogUpdate = () => {
   const find = re => productData.pt.find(p => re.test(p.name));
   const addNL = (name, price, image) => { if (!find(new RegExp(name.split(' ')[0], 'i'))) productData.pt.push(makeProduct(Math.max(...productData.pt.map(p=>p.id))+1, name, 'Kit New Life com cinco unidades.', 'New Life', 'newlife', [image], price, price, 'Sob consulta')); };
   addNL('Selank kit com 5 unidades',397,'images/newlife/selank.png');
-  addNL('CBL-14 kit com 5 unidades',450,'images/newlife/cbl514.png');
   const tg=find(/Tirzepatida TG 15mg/i); if(tg){tg.priceVarejo=750;tg.priceAtacado5=697;tg.priceAtacado10='Sob consulta';}
   const prices=[[/Aisha Queen/i,300],[/Sex on the Rocks/i,310],[/Fluffy Pink/i,310],[/Vanilla P\*rn/i,310],[/Bidaya Gris/i,397],[/Bidaya Habibi King/i,275]];
   for(const [re,v] of prices){const p=find(re);if(p)p.priceVarejo=v;}
