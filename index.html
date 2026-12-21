@@ -3782,7 +3782,7 @@ function formatBRL(val) {
 
 /* Promoções com data: o preço de varejo muda sozinho no período (horário de Brasília).
    O Worker do Mercado Pago lê esta mesma lista, então mantenha em uma linha só e em JSON. */
-const PRICE_PROMOS = [{"id":234,"price":750,"start":"2026-12-07T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":"7 a 22/12"},{"id":33,"price":500,"start":"2026-12-06T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":"até 22/12"},{"id":215,"price":350,"start":"2026-12-06T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":"até 22/12"}];
+const PRICE_PROMOS = [{"id":234,"price":750,"start":"2026-12-07T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":""},{"id":33,"price":500,"start":"2026-12-06T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":""},{"id":215,"price":350,"start":"2026-12-06T00:00:00-03:00","end":"2026-12-23T00:00:00-03:00","label":"até 22/12"}];
 // Produtos com frete grátis em qualquer quantidade (o Worker lê esta mesma linha).
 const FREE_SHIP_PRODUCTS = [117, 201];
 const PERFUME_GENDER = {"374": "M", "375": "M", "376": "M", "377": "F", "378": "F", "379": "F", "380": "F", "381": "U", "382": "U", "383": "U", "384": "U", "385": "U", "386": "U", "387": "U", "388": "U", "389": "U", "390": "M", "391": "M", "392": "M", "393": "F", "394": "F", "395": "F", "396": "F", "397": "M", "398": "U", "399": "U", "400": "F", "401": "F", "402": "U", "403": "U", "404": "U", "405": "M", "406": "M", "407": "F", "408": "U", "409": "M", "410": "U", "411": "F", "412": "M", "413": "M", "414": "F", "415": "U", "416": "M", "417": "M", "418": "F", "419": "M", "420": "M", "421": "U", "422": "F"};
@@ -3795,7 +3795,8 @@ function upcomingPricePromo(id, now = Date.now()) {
   return PRICE_PROMOS.find(promo => promo.id === id && now < Date.parse(promo.start)) || null;
 }
 function promoTagText(promo) {
-  return currentLang === 'en' ? `Sale ${promo.label}` : currentLang === 'es' ? `Oferta ${promo.label}` : `Promoção ${promo.label}`;
+  const suffix = promo.label ? ` ${promo.label}` : '';
+  return currentLang === 'en' ? `Sale${suffix}` : currentLang === 'es' ? `Oferta${suffix}` : `Promo\u00e7\u00e3o${suffix}`;
 }
 function promoPriceHtml(p) {
   if (!p) return '';
@@ -3813,7 +3814,10 @@ function promoRibbonHtml(p) {
   const promo = p && (p.promo || upcomingPricePromo(p.id));
   const by = currentLang === 'en' ? 'for' : 'por';
   if (!promo && isFreeShipProduct(p)) return `<span class="card-promo-ribbon">${freeShipTag()}</span>`;
-  return promo ? `<span class="card-promo-ribbon">${promoTagText(promo)} <span style=\"white-space:nowrap\">${by} R$&nbsp;${Math.round(promo.price)}</span>${isFreeShipProduct(p) ? ' · ' + freeShipTag() : ''}</span>` : '';
+  if (!promo) return '';
+  const onlyPromo = [234, 33].includes(p.id) && !promo.label;
+  const value = onlyPromo ? '' : ` <span style=\"white-space:nowrap\">${by} R$&nbsp;${Math.round(promo.price)}</span>`;
+  return `<span class="card-promo-ribbon">${promoTagText(promo)}${value}${isFreeShipProduct(p) ? ' \u00b7 ' + freeShipTag() : ''}</span>`;
 }
 function makeProduct(id, nameText, description, badge, category, images, priceVarejo, priceAtacado5, priceAtacado10, coaUrl = null, manualUrl = null) {
   if (typeof priceVarejo !== 'number') { priceAtacado5 = null; priceAtacado10 = null; } // preço a consultar: sem valores de atacado
@@ -4960,7 +4964,6 @@ const productData = {
         makeProduct(431, "BOTAONE 100U", `Botaone é uma toxina botulínica tipo A, com 100 unidades por frasco, conforme identificação do fornecedor. Produto destinado exclusivamente à pesquisa e à avaliação técnica. Lote, composição, autenticidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "BOTAONE", "estetica", ["images/toxinas/431.webp"], "Sob consulta", "Sob consulta", "Sob consulta"),
         makeProduct(432, "BOTAONE 200U", `Botaone é uma toxina botulínica tipo A, com 200 unidades por frasco, conforme identificação do fornecedor. Produto destinado exclusivamente à pesquisa e à avaliação técnica. Lote, composição, autenticidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "BOTAONE", "estetica", ["images/toxinas/432.webp"], "Sob consulta", "Sob consulta", "Sob consulta"),
         makeProduct(433, "BOTULAX 100U", `Botulax é uma toxina botulínica tipo A, coreana, com 100 unidades por frasco, conforme identificação do fornecedor. Produto destinado exclusivamente à pesquisa e à avaliação técnica. Lote, composição, autenticidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "BOTULAX", "estetica", ["images/toxinas/433.webp"], "Sob consulta", "Sob consulta", "Sob consulta"),
-        makeProduct(434, "BOTULAX 300U", `Botulax é uma toxina botulínica tipo A, coreana, com 300 unidades por frasco, conforme identificação do fornecedor. Produto destinado exclusivamente à pesquisa e à avaliação técnica. Lote, composição, autenticidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "BOTULAX", "estetica", ["images/toxinas/434.webp"], "Sob consulta", "Sob consulta", "Sob consulta"),
         makeProduct(435, "BOTOX ALLERGAN 100U", `Botox é uma toxina botulínica tipo A, da Allergan, com 100 unidades por frasco, conforme identificação do fornecedor. Produto destinado exclusivamente à pesquisa e à avaliação técnica. Lote, composição, autenticidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "BOTOX", "estetica", ["images/toxinas/435.webp"], "Sob consulta", "Sob consulta", "Sob consulta"),
         makeProduct(436, "FINETOX 100U", `Finetox é uma toxina botulínica tipo A, com 100 unidades por frasco, conforme identificação do fornecedor. Produto destinado exclusivamente à pesquisa e à avaliação técnica. Lote, composição, autenticidade, armazenamento e documentação oficial devem ser confirmados antes da aquisição. Não constitui medicamento, indicação terapêutica ou orientação de uso.`, "FINETOX", "estetica", ["images/toxinas/436.webp"], "Sob consulta", "Sob consulta", "Sob consulta"),
     // ==================== DERMA: AH, BIOESTIMULADORES, SKINBOOSTER, PDRN, CAPILAR, LIPO ====================
@@ -5005,7 +5008,90 @@ const productData = {
 };
 
 /* Descrições técnicas fornecidas pelo usuário: preservadas integralmente em todos os idiomas para evitar fallback genérico. */
-const REMOVED_CATEGORIES = ['usapeptides'];
+// Atualizações do catálogo solicitadas em dezembro de 2026.
+const applyCatalogUpdate = () => {
+  const byName = (re) => productData.pt.find(p => re.test(p.name));
+  const setPrice = (re, retail, p5 = 'Sob consulta', p10 = 'Sob consulta') => {
+    const p = byName(re); if (p) { p.priceVarejo = retail; p.priceAtacado5 = p5; p.priceAtacado10 = p10; p.promo = null; p.priceOriginal = null; }
+  };
+  // Marcações de promoção Synedica ficam apenas com o texto solicitado.
+  // New Life — kits de cinco unidades.
+  const nlPrices = [[/tirzepatid[ae].*60mg/i,500],[/ghk.?cu/i,350],[/^glow/i,350],[/^klow/i,397],[/cjc.*ipamorelin/i,397],[/tesamorelin/i,397],[/mots.?c/i,397],[/semax/i,397],[/selank/i,397],[/cbl.?14/i,450]];
+  nlPrices.forEach(([re, price]) => setPrice(re, price, price, 'Sob consulta'));
+  setPrice(/^TG\b/i, 750, 697, 'Sob consulta');
+  const priceMap = [[/DYSPORT RED/i,700],[/DYSPORT VERDE/i,700],[/ISRADERM 100/i,387],[/ISRADERM 150/i,430],[/LINETOX 100/i,490],[/NABOTA 150/i,510],[/NABOTA 200/i,797],[/HUTOX 100/i,500],[/HUTOX 200/i,697],[/BOTAONE 100/i,435],[/BOTAONE 200/i,500],[/BOTULAX 100/i,510],[/BOTULAX 200/i,800],[/BOTOX ALLERGAN/i,600]];
+  priceMap.forEach(([re, price]) => setPrice(re, price));
+  productData.pt.filter(p => /^DYSPORT (RED|VERDE)/i.test(p.name)).forEach(p => { p.priceVarejo=700; p.priceOriginal=900; p.promo={price:700,label:''}; });
+  productData.pt.filter(p => /Line Body (Soft|Hard) 55 ml/i.test(p.name)).forEach(p => { p.priceVarejo=1097; p.priceAtacado5='Sob consulta'; p.priceAtacado10='Sob consulta'; p.promo=null; p.priceOriginal=null; });
+  setPrice(/Line Body Hard 100 ml/i,1200); setPrice(/Line Body Soft 10 ml/i,697); setPrice(/Line Body Hard 10 ml/i,697);
+  setPrice(/Biofill Contour 55 ml/i,1197); setPrice(/Biofill Shape 55 ml/i,1197); setPrice(/Biofill Body Gel 100 ml/i,930); setPrice(/^MOMM 100/i,1100);
+  setPrice(/^Biofill Lips/i,697); setPrice(/Biofill Sub-Skin/i,997); setPrice(/Biofill Derm Plus/i,697); setPrice(/Biofill Dermyca/i,800); setPrice(/^Radiesse/i,990);
+  productData.pt.filter(p => p.category === 'skinbooster').forEach(p => { p.priceVarejo=730; p.priceAtacado5='Sob consulta'; p.priceAtacado10='Sob consulta'; });
+  const finoImages = new Map([
+    [231, 'images/coreanos/fino-1.webp'],
+    [262, 'images/coreanos/fino-2.webp'],
+    [263, 'images/coreanos/fino-3.webp']
+  ]);
+  productData.pt.filter(p => /^Fino /i.test(p.name)).forEach(p => { p.category='coreanos'; p.badge='Fino'; if (finoImages.has(p.id)) p.images=[finoImages.get(p.id)]; });
+  const remove = [/^NABOTA 100U$/i,/^FINETOX 100U$/i,/lipoenzimatica/i,/capilar/i,/pdrn/i,/Tree Hut/i,/Elevia/i,/Demei Body 100/i,/Levora Body Filler 100/i,/HAderm Body Filler 55/i,/Avalon Fine Plus/i,/INHILO\+/i,/HIPLA Ácido Poli-L-Láctico/i,/PLLA Cube 100 mg/i,/Biofill Lip Booster \+ VB12/i,/Aisha Princess/i,/Be Jealous/i,/Bidaya Ayat/i,/Bidaya Elliur/i,/Bidaya Habibi Prince/i,/Bidaya Maktub Gold/i,/Bidaya Maktub La Vie/i,/Bidaya Blind Ecstasy/i];
+  productData.pt = productData.pt.filter(p => !remove.some(re => re.test(p.name)));
+  const additions = [
+    ['Creed Aventus'],['Parfums de Marly Layton'],['Dior Sauvage Elixir'],['Bleu de Chanel Parfum'],['Tom Ford Ombré Leather'],['Initio Oud for Greatness'],['Jean Paul Gaultier Le Male Elixir'],['Valentino Uomo Born in Roma Intense'],
+    ['Maison Francis Kurkdjian Baccarat Rouge 540'],['Parfums de Marly Delina'],["Kilian Love, Don\'t Be Shy"],['YSL Libre'],['Carolina Herrera Good Girl'],['Lancôme La Vie Est Belle'],["Dior J\'adore"],['Valentino Donna Born in Roma'],
+    ['Xerjoff Erba Pura'],['Tom Ford Tobacco Vanille'],["Kilian Angels\' Share"],['Le Labo Santal 33'],['Maison Margiela Replica Jazz Club']
+  ];
+  let id = Math.max(...productData.pt.map(p=>p.id)) + 1;
+    additions.forEach(([name, price]) => productData.pt.push(makeProduct(id++, name, 'Perfume conforme identifica\u00e7\u00e3o do fornecedor.', name.split(' ')[0], 'perfumes', ['https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=800&q=80'], price ?? 'Sob consulta', 'Sob consulta', 'Sob consulta')));
+  const officialPerfumeImages = {
+    'Creed Aventus': 'images/perfumes/creed-aventus.png',
+    'Parfums de Marly Layton': 'images/perfumes/parfums-de-marly-layton.png',
+    'Dior Sauvage Elixir': 'images/perfumes/dior-sauvage-elixir.png',
+    'Bleu de Chanel Parfum': 'images/perfumes/bleu-de-chanel-parfum.png',
+    'Tom Ford Ombr\u00e9 Leather': 'images/perfumes/tom-ford-ombre-leather.png',
+    'Initio Oud for Greatness': 'images/perfumes/initio-oud-for-greatness.png',
+    'Jean Paul Gaultier Le Male Elixir': 'images/perfumes/jean-paul-gaultier-le-male-elixir.png',
+    'Valentino Uomo Born in Roma Intense': 'images/perfumes/valentino-uomo-born-in-roma-intense.png',
+    'Maison Francis Kurkdjian Baccarat Rouge 540': 'images/perfumes/mfk-baccarat-rouge-540.png',
+    'Parfums de Marly Delina': 'images/perfumes/parfums-de-marly-delina.png',
+    "Kilian Love, Don't Be Shy": 'images/perfumes/kilian-love-dont-be-shy.png',
+    'YSL Libre': 'images/perfumes/ysl-libre.png',
+    'Carolina Herrera Good Girl': 'images/perfumes/carolina-herrera-good-girl.png',
+    'Lanc\u00f4me La Vie Est Belle': 'images/perfumes/lancome-la-vie-est-belle.png',
+    "Dior J'adore": 'images/perfumes/dior-jadore.png',
+    'Valentino Donna Born in Roma': 'images/perfumes/valentino-donna-born-in-roma.png',
+    'Xerjoff Erba Pura': 'images/perfumes/xerjoff-erba-pura.png',
+    'Tom Ford Tobacco Vanille': 'images/perfumes/tom-ford-tobacco-vanille.png',
+    "Kilian Angels' Share": 'images/perfumes/kilian-angels-share.png',
+    'Le Labo Santal 33': 'images/perfumes/le-labo-santal-33.png',
+    'Maison Margiela Replica Jazz Club': 'images/perfumes/maison-margiela-jazz-club.png'
+  };
+  const officialPerfumeGenders = {
+    'Creed Aventus': 'M', 'Parfums de Marly Layton': 'M', 'Dior Sauvage Elixir': 'M', 'Bleu de Chanel Parfum': 'M',
+    'Tom Ford Ombr\u00e9 Leather': 'M', 'Initio Oud for Greatness': 'M', 'Jean Paul Gaultier Le Male Elixir': 'M', 'Valentino Uomo Born in Roma Intense': 'M',
+    'Maison Francis Kurkdjian Baccarat Rouge 540': 'F', 'Parfums de Marly Delina': 'F', "Kilian Love, Don't Be Shy": 'F', 'YSL Libre': 'F',
+    'Carolina Herrera Good Girl': 'F', 'Lanc\u00f4me La Vie Est Belle': 'F', "Dior J'adore": 'F', 'Valentino Donna Born in Roma': 'F',
+    'Xerjoff Erba Pura': 'U', 'Tom Ford Tobacco Vanille': 'U', "Kilian Angels' Share": 'U', 'Le Labo Santal 33': 'U', 'Maison Margiela Replica Jazz Club': 'U'
+  };
+  productData.pt.forEach(p => { if (officialPerfumeImages[p.name]) { p.images=[officialPerfumeImages[p.name]]; PERFUME_GENDER[p.id]=officialPerfumeGenders[p.name]; } });
+};
+applyCatalogUpdate();
+// Completa itens que ainda n?o existiam e vincula os perfumes equivalentes.
+const supplementCatalogUpdate = () => {
+  const find = re => productData.pt.find(p => re.test(p.name));
+  const addNL = (name, price, image) => { if (!find(new RegExp(name.split(' ')[0], 'i'))) productData.pt.push(makeProduct(Math.max(...productData.pt.map(p=>p.id))+1, name, 'Kit New Life com cinco unidades.', 'New Life', 'newlife', [image], price, price, 'Sob consulta')); };
+  addNL('Selank kit com 5 unidades',397,'images/newlife/selank.png');
+  addNL('CBL-14 kit com 5 unidades',450,'images/newlife/cbl514.png');
+  const tg=find(/Tirzepatida TG 15mg/i); if(tg){tg.priceVarejo=750;tg.priceAtacado5=697;tg.priceAtacado10='Sob consulta';}
+  const prices=[[/Aisha Queen/i,300],[/Sex on the Rocks/i,310],[/Fluffy Pink/i,310],[/Vanilla P\*rn/i,310],[/Bidaya Gris/i,397],[/Bidaya Habibi King/i,275]];
+  for(const [re,v] of prices){const p=find(re);if(p)p.priceVarejo=v;}
+  // Remo??es por IDs deixam a a??o independente de acentos e grafia do nome.
+  const removeIds=new Set([426,436,446,447,448,449,453,454,461,462,378,379,383,384]);
+  productData.pt=productData.pt.filter(p=>!removeIds.has(p.id));
+  const pair=(a,b)=>{const x=find(a),y=find(b);if(x&&y){x.relatedPair=y.id;y.relatedPair=x.id;}};
+  pair(/Lattafa Khamrah$/i,/Kilian Angels' Share/i);pair(/Lattafa Asad$/i,/Dior Sauvage Elixir/i);pair(/Club de Nuit Intense Man/i,/Creed Aventus/i);pair(/Lattafa Yara/i,/Parfums de Marly Delina/i);pair(/Lattafa Eclaire|Ana Abiyedh/i,/Baccarat Rouge 540/i);
+};
+supplementCatalogUpdate();
+const REMOVED_CATEGORIES = ['usapeptides','pdrn','capilar','lipoenzimatica','cosmeticos'];
 productData.pt = productData.pt.filter(p => !REMOVED_CATEGORIES.includes(p.category));
 productData.en = productData.pt.map(p => ({...p}));
 productData.es = productData.pt.map(p => ({...p}));
@@ -5022,13 +5108,9 @@ function getCategories(){
     {id:"ahfacial", icon:"syringe", name:"Ácido hialurônico facial", title:"Ácido hialurônico facial", desc:"Preenchedores faciais de ácido hialurônico", nameKey:"cat_ahfacial", descKey:"cat_ahfacialDesc"},
     {id:"bioestimuladores", icon:"syringe", name:"Bioestimuladores", title:"Bioestimuladores", desc:"Bioestimuladores de colágeno", nameKey:"cat_bioestimuladores", descKey:"cat_bioestimuladoresDesc"},
     {id:"skinbooster", icon:"syringe", name:"Skinbooster", title:"Skinbooster", desc:"Skinboosters com exossomos e PDRN", nameKey:"cat_skinbooster", descKey:"cat_skinboosterDesc"},
-    {id:"pdrn", icon:"syringe", name:"PDRN", title:"PDRN", desc:"Linha PDRN", nameKey:"cat_pdrn", descKey:"cat_pdrnDesc"},
-    {id:"capilar", icon:"syringe", name:"Capilar", title:"Capilar", desc:"Mesoterapia capilar", nameKey:"cat_capilar", descKey:"cat_capilarDesc"},
-    {id:"lipoenzimatica", icon:"syringe", name:"Lipo enzimática", title:"Lipo enzimática", desc:"Lipo enzimática e contorno corporal", nameKey:"cat_lipoenzimatica", descKey:"cat_lipoenzimaticaDesc"},
     {id:"tirzec",icon:"syringe",name:"TIRZEC",title:"TIRZEC",desc:"Linha de produtos TIRZEC",nameKey:"catTirzec",descKey:"catTirzecDesc"},
     {id:"lipoless",icon:"syringe",name:"LIPOLESS",title:"LIPOLESS",desc:"Linha de produtos LIPOLESS",nameKey:"catLipoless",descKey:"catLipolessDesc"},
     {id:"gluconex",    icon:"syringe",  name:"Gluconex",     title:"Gluconex",     desc:"Linha de tirzepatida Gluconex",  nameKey:"catGluconex",    descKey:"catGluconexDesc"},
-    {id:"cosmeticos",  icon:"sparkles", name:"Cosméticos",   title:"Cosméticos",   desc:"Skincare, cabelo e beleza",   nameKey:"catCosmeticos",  descKey:"catCosmeticosDesc"},
     {id:"coreanos",    icon:"sparkles", name:"Coreanos",     title:"Cosméticos coreanos", desc:"Skincare e cabelo coreanos",  nameKey:"catCoreanos",    descKey:"catCoreanosDesc"},
     {id:"perfumes",    icon:"sparkles", name:"Perfumes",     title:"Perfumes",     desc:"Perfumes árabes",                 nameKey:"catPerfumes",    descKey:"catPerfumesDesc"},
   ];
@@ -7208,7 +7290,7 @@ applyI18n(); renderCatBar(); renderProducts(); if (catsListEl) renderCatsView();
     const pc = $('shop-pick-current'); if (pc) pc.textContent = activeCat ? getCategoryLabel(activeCat) : '';
     const fb = $('shop-footer-brands');
     if (fb) {
-      const EST = ['estetica','ahcorporal','ahfacial','bioestimuladores','skinbooster','pdrn','capilar','lipoenzimatica'], BEL = ['cosmeticos','coreanos','perfumes'];
+      const EST = ['estetica','ahcorporal','ahfacial','bioestimuladores','skinbooster'], BEL = ['coreanos','perfumes'];
       const FIX = { newlife: 'New Life', zphc: 'ZPHC', tg: 'TG', tirzec: 'Tirzec', lipoless: 'Lipoless', pdrn: 'PDRN', coreanos: 'Coreanos' };
       const lab = c => FIX[c.id] || getCategoryLabel(c);
       const li = list => list.map(c => `<li><button type="button" data-shop-brand="${esc(c.id)}">${esc(lab(c))}</button></li>`).join('');
@@ -7437,7 +7519,8 @@ applyI18n(); renderCatBar(); renderProducts(); if (catsListEl) renderCatsView();
   }
 
   function relatedHtml(p) {
-    const list = products.filter(x => x.category === p.category && x.id !== p.id).slice(0, 8);
+    const paired = p.relatedPair ? products.find(x => x.id === p.relatedPair) : null;
+    const list = [...(paired ? [paired] : []), ...products.filter(x => x.category === p.category && x.id !== p.id && x.id !== p.relatedPair)].slice(0, 8);
     if (!list.length) return '';
     return `<section class="pdp-related"><h3>${esc(pt('related'))}</h3><div class="pdp-related-grid">` + list.map(x => {
       const price = typeof x.priceVarejo === 'number' ? `R$ ${formatBRL(x.priceVarejo)}` : esc(t('priceConsult'));
@@ -8632,9 +8715,9 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
 (function () {
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const DEPT_CAT = { kor: 'coreanos', cos: 'cosmeticos', perf: 'perfumes' };
-  const EST_CATS = ['estetica', 'ahfacial', 'ahcorporal', 'bioestimuladores', 'skinbooster', 'pdrn', 'capilar', 'lipoenzimatica'];
-  const CAT_DEPT = { coreanos: 'kor', cosmeticos: 'cos', perfumes: 'perf' };
+  const DEPT_CAT = { kor: 'coreanos', perf: 'perfumes' };
+  const EST_CATS = ['estetica', 'ahfacial', 'ahcorporal', 'bioestimuladores', 'skinbooster'];
+  const CAT_DEPT = { coreanos: 'kor', perfumes: 'perf' };
   const DT = {
     pt: { pep: 'Peptídeos', est: 'Estética', kor: 'Coreanos', cos: 'Cosméticos', perf: 'Perfumes', all: 'Todos', allBrands: 'Todas', item: 'produto', items: 'produtos',
       types: { serum: 'Séruns e ampolas', creme: 'Cremes', protetor: 'Protetor solar', mascara: 'Máscaras faciais', limpeza: 'Limpeza', tonico: 'Tônicos, pads e mists', olhos: 'Olhos', maquiagem: 'Maquiagem', cabelo: 'Cabelo', corpo: 'Corpo e banho', kit: 'Kits', outros: 'Outros', M: 'Masculino', F: 'Feminino', U: 'Unissex' } },
@@ -8678,7 +8761,7 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
   }
   window.cosmeticTypeOf = typeOf;
   const COS_ORDER = ['serum', 'creme', 'protetor', 'mascara', 'limpeza', 'tonico', 'olhos', 'maquiagem', 'cabelo', 'corpo', 'kit', 'outros'];
-  const TYPE_ORDER = { coreanos: COS_ORDER, cosmeticos: COS_ORDER, perfumes: ['M', 'F', 'U'] };
+  const TYPE_ORDER = { coreanos: COS_ORDER, perfumes: ['M', 'F', 'U'] };
   const deptOf = cat => CAT_DEPT[cat] || (EST_CATS.includes(cat) ? 'est' : 'pep');
   let lastPepCat = (typeof currentCat !== 'undefined' && deptOf(currentCat) === 'pep') ? currentCat : 'newlife';
   let lastEstCat = 'estetica';
@@ -8692,7 +8775,7 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
     perf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="9" width="14" height="12" rx="3"/><path d="M9 9V6h6v3M10 3h4v3h-4zM9 14h6"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>'
   };
-  const DEPTS = ['pep', 'est', 'kor', 'cos', 'perf'];
+  const DEPTS = ['pep', 'est', 'kor', 'perf'];
 
   const wrap = document.querySelector('.products-wrap');
   const tabs = document.createElement('div');
@@ -8743,7 +8826,7 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
   brandBar.addEventListener('click', e => { const b = e.target.closest('[data-fbrand]'); if (!b) return; fBrand = b.dataset.fbrand; renderProducts(); });
 
   function counts() {
-    const n = { pep: 0, est: 0, kor: 0, cos: 0, perf: 0 };
+    const n = { pep: 0, est: 0, kor: 0, perf: 0 };
     const ids = new Set(getCategories().map(c => c.id));
     products.forEach(p => { if (ids.has(p.category)) n[deptOf(p.category)]++; });
     return n;
@@ -8765,7 +8848,7 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
       const h1 = document.createElement('div'); h1.className = 'shop-dept-title'; h1.textContent = t.pep; grid.prepend(h1);
       const estItems = EST_CATS.map(id => grid.querySelector('[data-shop-brand="' + id + '"]')).filter(Boolean);
       if (estItems.length) { const he = document.createElement('div'); he.className = 'shop-dept-title'; he.textContent = t.est; grid.appendChild(he); estItems.forEach(x => grid.appendChild(x)); }
-      ['kor', 'cos', 'perf'].forEach(k => {
+      ['kor', 'perf'].forEach(k => {
         const item = grid.querySelector('[data-shop-brand="' + DEPT_CAT[k] + '"]');
         if (!item) return;
         const h = document.createElement('div'); h.className = 'shop-dept-title'; h.textContent = t[k];
