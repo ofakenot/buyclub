@@ -5015,9 +5015,9 @@ const applyCatalogUpdate = () => {
     const p = byName(re); if (p) { p.priceVarejo = retail; p.priceAtacado5 = p5; p.priceAtacado10 = p10; p.promo = null; p.priceOriginal = null; }
   };
   // Marcações de promoção Synedica ficam apenas com o texto solicitado.
-  // New Life — kits de cinco unidades.
+  // New Life — preserva o varejo original e define somente o preço de atacado para 5 unidades.
   const nlPrices = [[/tirzepatid[ae].*60mg/i,500],[/ghk.?cu/i,350],[/^glow/i,350],[/^klow/i,397],[/cjc.*ipamorelin/i,397],[/tesamorelin/i,397],[/mots.?c/i,397],[/semax/i,397],[/selank/i,397],[/cbl.?14/i,450]];
-  nlPrices.forEach(([re, price]) => setPrice(re, price, price, 'Sob consulta'));
+  nlPrices.forEach(([re, price]) => { const p = byName(re); if (p) p.priceAtacado5 = price; });
   setPrice(/^TG\b/i, 750, 697, 'Sob consulta');
   const priceMap = [[/DYSPORT RED/i,700],[/DYSPORT VERDE/i,700],[/ISRADERM 100/i,387],[/ISRADERM 150/i,430],[/LINETOX 100/i,490],[/NABOTA 150/i,510],[/NABOTA 200/i,797],[/HUTOX 100/i,500],[/HUTOX 200/i,697],[/BOTAONE 100/i,435],[/BOTAONE 200/i,500],[/BOTULAX 100/i,510],[/BOTULAX 200/i,800],[/BOTOX ALLERGAN/i,600]];
   priceMap.forEach(([re, price]) => setPrice(re, price));
