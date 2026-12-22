@@ -49,6 +49,7 @@ const DEFAULT_CATALOG_URL = 'https://raw.githubusercontent.com/ofakenot/buyclub/
 const WHOLESALE_MIN = { atacado5: 5, atacado10: 10 };
 const TYPE_LABEL = { varejo: 'Varejo', atacado5: 'Atacado (mín. 5)', atacado10: 'Atacado (mín. 10)' };
 const CATALOG_TTL_MS = 5 * 60 * 1000;
+const MIN_ORDER_TOTAL = 397;
 const DEFAULT_SHIPPING_FEE = 50;
 const DEFAULT_ME_SERVICES = '1,2,3,31'; // Correios PAC, Correios SEDEX, Jadlog .Package, Loggi Express
 const DEFAULT_BOX_CM = '4,12,17';      // caixa de envio (altura, largura, comprimento)
@@ -243,6 +244,7 @@ async function createCheckout(request, env) {
 
   const lines = await buildLines(body.items, env);
   const subtotal = round2(lines.reduce((s, l) => s + l.unit * l.qty, 0));
+  if (subtotal < MIN_ORDER_TOTAL) throw new UserError(`O pedido mínimo para finalizar é R$ ${brl(MIN_ORDER_TOTAL)} em produtos.`);
   const ship = await resolveShipping(env, customer.cep, lines, subtotal, body.shipping && body.shipping.service);
   const shipping = ship.price;
   const coupon = body.coupon ? await evaluateCoupon(env, body.coupon, customer.cpf, subtotal) : null;
