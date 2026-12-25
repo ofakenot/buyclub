@@ -33,6 +33,21 @@ h1{margin-top:.6rem;font-family:'Bebas Neue',sans-serif;font-size:clamp(2.6rem,6
 .cta{max-width:1180px;margin:0 auto 3rem;padding:0 1.4rem;text-align:center}
 .cta a{display:inline-block;padding:.9rem 1.8rem;border-radius:999px;background:#111;color:#fff;font-weight:800;text-decoration:none}
 .note{max-width:44rem;margin:1rem auto 0;color:#94a3b8;font-size:.7rem;line-height:1.5}
+.form{max-width:640px;margin:0 auto 3rem;padding:1.6rem 1.4rem;border:1px solid #e5e7eb;border-radius:1.2rem;background:#fff;box-shadow:0 10px 30px -22px rgba(15,23,42,.45)}
+.form h2{font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.04em}
+.form p.sub{margin-top:.3rem;color:#64748b;font-size:.86rem;line-height:1.5}
+.form label{display:block;margin-top:1rem;font-size:.78rem;font-weight:700;color:#334155}
+.form input,.form textarea{width:100%;margin-top:.35rem;padding:.75rem .9rem;border:1px solid #d1d5db;border-radius:.8rem;font:inherit;font-size:.92rem;background:#f9fafb}
+.form textarea{min-height:120px;resize:vertical}
+.form .row{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.rate{display:flex;gap:.3rem;margin-top:.35rem}
+.rate button{border:0;background:none;font-size:1.7rem;color:#d1d5db;cursor:pointer;padding:0 .1rem}
+.rate button.on{color:#f5a524}
+.form .chk{display:flex;gap:.55rem;align-items:flex-start;font-weight:500;color:#475569}
+.form .chk input{width:auto;margin-top:.15rem}
+.form .send{width:100%;margin-top:1.2rem;padding:.95rem;border:0;border-radius:999px;background:#111;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.form .err{margin-top:.6rem;color:#dc2626;font-size:.8rem;min-height:1em}
+@media(max-width:520px){.form .row{grid-template-columns:1fr}}
 .lb{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:1rem;background:rgba(0,0,0,.85);cursor:zoom-out}
 .lb[hidden]{display:none}
 .lb img{max-width:100%;max-height:100%;border-radius:.8rem}
@@ -40,7 +55,8 @@ footer{padding:1.4rem;text-align:center;color:#94a3b8;font-size:.72rem;border-to
 </style></head><body>
 <header><a class="logo" href="/">BUY CLUB</a><a class="back" href="/">Ver produtos</a></header>
 <section class="hero"><div class="kick">Feedbacks de clientes</div><h1>Resultados reais de quem confia na Buy Club</h1>
-<p class="lead">Fotos e depoimentos enviados por clientes. Toque na foto para ampliar.</p></section>
+<p class="lead">Fotos e depoimentos enviados por clientes. Toque na foto para ampliar.</p>
+<p class="lead"><a href="#deixe-seu-feedback" style="color:#111;font-weight:700">Deixe seu feedback</a></p></section>
 <main class="grid">
     <article class="fb">
       <button class="ph" type="button" data-src="/images/feedbacks/1.webp" aria-label="Ampliar foto de Juliana Martins"><img src="/images/feedbacks/1.webp" alt="Antes e depois de Juliana Martins" loading="lazy"></button>
@@ -107,6 +123,24 @@ footer{padding:1.4rem;text-align:center;color:#94a3b8;font-size:.72rem;border-to
       </div>
     </article>
 </main>
+<section class="form" id="deixe-seu-feedback">
+  <h2>Deixe seu feedback</h2>
+  <p class="sub">Conte sua experiência com a Buy Club. Ao enviar, abre o WhatsApp da loja com sua mensagem pronta; lá você também pode mandar sua foto de antes e depois. Depois de aprovado, seu depoimento aparece aqui.</p>
+  <form id="fbf" novalidate>
+    <div class="row">
+      <label>Nome<input name="nome" maxlength="60" autocomplete="name" required></label>
+      <label>Cidade (UF)<input name="cidade" maxlength="60" placeholder="Ex.: Campinas (SP)" required></label>
+    </div>
+    <label>Produto que usou<input name="produto" maxlength="80"></label>
+    <label>Nota<div class="rate" role="radiogroup" aria-label="Nota">
+      <button type="button" data-v="1" aria-label="1 estrela">★</button><button type="button" data-v="2" aria-label="2 estrelas">★</button><button type="button" data-v="3" aria-label="3 estrelas">★</button><button type="button" data-v="4" aria-label="4 estrelas">★</button><button type="button" data-v="5" aria-label="5 estrelas">★</button>
+    </div></label>
+    <label>Seu depoimento<textarea name="texto" maxlength="800" placeholder="Há quanto tempo usa, quais resultados percebeu..." required></textarea></label>
+    <label class="chk"><input type="checkbox" name="ok" required> Autorizo a Buy Club a publicar meu nome, cidade, depoimento e as fotos que eu enviar.</label>
+    <button class="send" type="submit">Enviar pelo WhatsApp</button>
+    <div class="err" aria-live="polite"></div>
+  </form>
+</section>
 <div class="cta"><a href="/">Ver produtos</a>
 <p class="note">Os resultados variam de pessoa para pessoa e dependem de alimentação, rotina e acompanhamento profissional. Depoimentos individuais não garantem o mesmo resultado.</p></div>
 <div class="lb" hidden><img alt=""></div>
@@ -116,5 +150,13 @@ const lb=document.querySelector('.lb'),li=lb.querySelector('img');
 document.querySelectorAll('.ph').forEach(b=>b.addEventListener('click',()=>{li.src=b.dataset.src;lb.hidden=false}));
 lb.addEventListener('click',()=>{lb.hidden=true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')lb.hidden=true});
+let nota=5;const rb=[...document.querySelectorAll('.rate button')];
+const paint=()=>rb.forEach(b=>b.classList.toggle('on',+b.dataset.v<=nota));paint();
+rb.forEach(b=>b.addEventListener('click',()=>{nota=+b.dataset.v;paint()}));
+document.getElementById('fbf').addEventListener('submit',e=>{e.preventDefault();const f=e.target,v=n=>f[n].value.trim(),er=f.querySelector('.err');
+if(!v('nome')||!v('cidade')||v('texto').length<10){er.textContent='Preencha nome, cidade e o depoimento.';return}
+if(!f.ok.checked){er.textContent='Marque a autorização para publicarmos.';return}er.textContent='';
+const m=['*Novo feedback para o site*','','*Nome:* '+v('nome'),'*Cidade:* '+v('cidade')].concat(v('produto')?['*Produto:* '+v('produto')]:[]).concat(['*Nota:* '+nota+' de 5','','*Depoimento:*',v('texto'),'','Autorizo a publicação no site. Vou enviar minhas fotos aqui.']).join('\n');
+window.open('https://wa.me/447902868914?text='+encodeURIComponent(m),'_blank','noopener')});
 </script>
 </body></html>
