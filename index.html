@@ -3045,6 +3045,7 @@ position: absolute; top: .65rem; left: .65rem;
       <button class="shop-nav-link" type="button" id="shop-brands-btn" aria-expanded="false" aria-controls="shop-mega"><span data-shop-t="brands">Marcas</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       <button class="shop-nav-link" type="button" data-shop-tab="calc" data-shop-t="calc">Calculadora</button>
       <button class="shop-nav-link" type="button" data-shop-tab="info" data-shop-t="info">Info</button>
+      <button class="shop-nav-link" type="button" data-shop-tab="feedbacks" data-fb-t="nav">Feedbacks</button>
       <button class="shop-nav-link" type="button" data-shop-tab="pedido" data-ord-t="nav">Meu pedido</button>
       <button class="shop-nav-link" type="button" data-shop-tab="profile" data-shop-t="contact">Contato</button>
     </nav>
@@ -3483,6 +3484,32 @@ position: absolute; top: .65rem; left: .65rem;
   <div class="ord-result" id="ord-result" aria-live="polite"></div>
 </section>
 
+<!-- FEEDBACKS (aba do menu) -->
+<section id="feedbacks-section" class="fb-sec" style="display:none;" aria-labelledby="fb-title">
+  <div class="ord-head">
+    <span class="ord-kicker" data-fb-t="kicker">Feedbacks de clientes</span>
+    <h2 id="fb-title" data-fb-t="title">Quem compra, conta</h2>
+    <p data-fb-t="lead">Conte como foi sua experiência com a Buy Club.</p>
+  </div>
+  <div class="fb-grid" id="fb-grid" hidden></div>
+  <form class="ord-card fb-form" id="fb-form" novalidate>
+    <h3 data-fb-t="formTitle">Deixe seu feedback</h3>
+    <p class="fb-sub" data-fb-t="formSub"></p>
+    <div class="fb-row">
+      <label class="ord-field"><span data-fb-t="name">Nome</span><input name="nome" maxlength="60" autocomplete="name" required></label>
+      <label class="ord-field"><span data-fb-t="city">Cidade (UF)</span><input name="cidade" maxlength="60" required></label>
+    </div>
+    <label class="ord-field"><span data-fb-t="product">Produto que usou (opcional)</span><input name="produto" maxlength="80"></label>
+    <div class="ord-field"><span data-fb-t="rating">Nota</span><div class="fb-rate" role="group" aria-label="Nota"><button type="button" data-v="1" aria-label="1 de 5">★</button><button type="button" data-v="2" aria-label="2 de 5">★</button><button type="button" data-v="3" aria-label="3 de 5">★</button><button type="button" data-v="4" aria-label="4 de 5">★</button><button type="button" data-v="5" aria-label="5 de 5">★</button></div></div>
+    <label class="ord-field"><span data-fb-t="text">Seu depoimento</span><textarea name="texto" maxlength="800" required></textarea></label>
+    <label class="fb-chk"><input type="checkbox" name="ok" required><span data-fb-t="consent"></span></label>
+    <button class="ord-submit" type="submit" data-fb-t="send">Enviar pelo WhatsApp</button>
+    <p class="ord-msg" id="fb-msg" role="alert" hidden></p>
+  </form>
+  <p class="fb-note" data-fb-t="note"></p>
+</section>
+<div class="fb-lb" id="fb-lb" hidden><img alt=""></div>
+
 <!-- LOJA: rodapé, busca, menu e carrinho lateral (estilo Shopify) -->
 <footer class="shop-footer" id="shop-footer">
   <div class="shop-footer-grid">
@@ -3509,6 +3536,7 @@ position: absolute; top: .65rem; left: .65rem;
       <h4 data-shop-t="support">Atendimento</h4>
       <ul>
         <li><button type="button" data-shop-tab="pedido" data-ord-t="nav">Meu pedido</button></li>
+        <li><button type="button" data-shop-tab="feedbacks" data-fb-t="nav">Feedbacks</button></li>
         <li><button type="button" data-faq-link data-ord-t="faq">Perguntas frequentes</button></li>
         <li><button type="button" data-shop-tab="info" data-shop-t="info">Info</button></li>
         <li><button type="button" data-shop-tab="calc" data-shop-t="calc">Calculadora</button></li>
@@ -3553,6 +3581,7 @@ position: absolute; top: .65rem; left: .65rem;
       <button type="button" data-shop-tab="home" data-shop-t="home">Início</button>
       <button type="button" data-shop-tab="calc" data-shop-t="calc">Calculadora</button>
       <button type="button" data-shop-tab="info" data-shop-t="info">Info</button>
+      <button type="button" data-shop-tab="feedbacks" data-fb-t="nav">Feedbacks</button>
       <button type="button" data-shop-tab="pedido" data-ord-t="nav">Meu pedido</button>
       <button type="button" data-faq-link data-ord-t="faq">Perguntas frequentes</button>
       <button type="button" data-shop-tab="profile" data-shop-t="contact">Contato</button>
@@ -6597,6 +6626,13 @@ renderPreFeatured();
     window.__openOrderOnLoad = orderLinkId;
     return;
   }
+  if (new URLSearchParams(location.search).has('feedbacks') || location.hash === '#feedbacks') {
+    if (intro) intro.remove();
+    document.body.classList.remove('nl-intro-open');
+    closePrePage();
+    window.__openFeedbacksOnLoad = true;
+    return;
+  }
   const sharedCat = (() => { try { const q = new URLSearchParams(location.search); return q.get('aba') || q.get('categoria') ? { aba: q.get('aba') || '', cat: q.get('categoria') || '' } : null; } catch (e) { return null; } })();
   if (sharedCat) {
     if (intro) intro.remove();
@@ -9000,6 +9036,101 @@ body.dept-shop .shop-toolbar > .flt-chips { display: none !important; }
   }
   renderDept();
   if (CAT_DEPT[currentCat]) renderProducts();
+})();
+</script>
+<style id="feedbacks-css">
+/* ===== FEEDBACKS ===== */
+.fb-sec { max-width: 1160px; margin: 0 auto; padding: 2.4rem 1.1rem 9rem; }
+.fb-grid { columns: 3 300px; column-gap: 1.1rem; margin-bottom: 1.6rem; }
+.fb-card { break-inside: avoid; margin-bottom: 1.1rem; border: 1px solid var(--border); border-radius: 1.25rem; background: #fff; overflow: hidden; box-shadow: 0 14px 40px rgba(15,23,42,.06); }
+.fb-photo { display: block; width: 100%; padding: 0; border: 0; background: #f1f5f9; cursor: zoom-in; }
+.fb-photo img { display: block; width: 100%; height: auto; }
+.fb-body { padding: 1.1rem 1.2rem 1.25rem; }
+.fb-stars { color: #f5a524; font-size: .95rem; letter-spacing: .12em; }
+.fb-body p { margin: .5rem 0 .9rem; color: var(--text); font-size: .9rem; line-height: 1.6; }
+.fb-body strong { display: block; font-size: .86rem; }
+.fb-body small { color: var(--muted); font-size: .74rem; }
+.fb-form { display: grid; gap: .9rem; max-width: 640px; margin: 0 auto; }
+.fb-form h3 { margin: 0; font-size: 1.2rem; font-weight: 800; letter-spacing: -.02em; }
+.fb-sub { margin: -.5rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.5; }
+.fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.fb-form textarea { min-height: 120px; padding: .8rem .95rem; border: 1px solid var(--border-light); border-radius: .8rem; background: #fff; color: var(--text); font: inherit; font-size: 16px; resize: vertical; outline: none; }
+.fb-form textarea:focus { border-color: #0071e3; box-shadow: 0 0 0 4px rgba(0,113,227,.14); }
+.fb-rate { display: flex; gap: .2rem; }
+.fb-rate button { padding: 0 .2rem; border: 0; background: none; color: #d1d5db; font-size: 1.8rem; line-height: 1.2; cursor: pointer; }
+.fb-rate button.on { color: #f5a524; }
+.fb-chk { display: flex; gap: .55rem; align-items: flex-start; color: var(--muted-dark); font-size: .82rem; line-height: 1.45; }
+.fb-chk input { flex: none; margin-top: .15rem; }
+.fb-form .ord-msg { margin: 0; }
+.fb-note { max-width: 44rem; margin: 1.2rem auto 0; color: var(--muted); font-size: .72rem; line-height: 1.5; text-align: center; }
+.fb-lb { position: fixed; inset: 0; z-index: 100000; display: grid; place-items: center; padding: 1rem; background: rgba(0,0,0,.85); cursor: zoom-out; }
+.fb-lb[hidden] { display: none; }
+.fb-lb img { max-width: 100%; max-height: calc(100vh - 2rem); border-radius: .8rem; }
+/* o menu ganhou um item: aperta os espaços em telas intermediárias */
+@media (min-width: 901px) and (max-width: 1100px) { .shop-header-inner { padding: 0 .8rem; gap: .4rem; } .shop-nav { gap: 0; } .shop-nav .shop-nav-link { padding: .55rem .42rem; font-size: .76rem; } }
+@media (max-width: 640px) { .fb-sec { padding: 1.4rem .85rem 8rem; } .fb-row { grid-template-columns: 1fr; } }
+</style>
+<script>
+/* ===== FEEDBACKS ===== */
+(function () {
+  // Depoimentos publicados na aba. Só entram textos reais, com autorização do cliente. Formato:
+  // { nome: '', cidade: 'Campinas (SP)', data: '15/03/2026', nota: 5, texto: '', foto: '/images/feedbacks/1.webp' }
+  const FEEDBACKS = [];
+  const T = {
+    pt: { nav: 'Feedbacks', kicker: 'Feedbacks de clientes', title: 'Quem compra, conta', lead: 'Conte como foi sua experiência com a Buy Club.', formTitle: 'Deixe seu feedback', formSub: 'Ao enviar, abre o WhatsApp da loja com sua mensagem pronta. Por lá você também pode mandar fotos. Depois de aprovado, seu depoimento aparece aqui.', name: 'Nome', city: 'Cidade (UF)', product: 'Produto que usou (opcional)', rating: 'Nota', text: 'Seu depoimento', consent: 'Autorizo a Buy Club a publicar meu nome, cidade, depoimento e as fotos que eu enviar.', send: 'Enviar pelo WhatsApp', note: 'Os resultados variam de pessoa para pessoa e dependem de alimentação, rotina e acompanhamento profissional. Depoimentos individuais não garantem o mesmo resultado.', errFields: 'Preencha nome, cidade e o depoimento.', errOk: 'Marque a autorização para publicarmos.', zoom: 'Ampliar foto de ' },
+    en: { nav: 'Reviews', kicker: 'Customer reviews', title: 'Hear from our customers', lead: 'Tell us about your experience with Buy Club.', formTitle: 'Leave your review', formSub: 'Sending opens our WhatsApp with your message ready. You can also send photos there. Once approved, your review appears here.', name: 'Name', city: 'City (state)', product: 'Product used (optional)', rating: 'Rating', text: 'Your review', consent: 'I authorize Buy Club to publish my name, city, review and any photos I send.', send: 'Send via WhatsApp', note: 'Results vary from person to person and depend on diet, routine and professional care. Individual reviews do not guarantee the same result.', errFields: 'Fill in your name, city and review.', errOk: 'Please check the authorization box.', zoom: 'Enlarge photo of ' },
+    es: { nav: 'Opiniones', kicker: 'Opiniones de clientes', title: 'Quien compra, cuenta', lead: 'Cuéntanos tu experiencia con Buy Club.', formTitle: 'Deja tu opinión', formSub: 'Al enviar, se abre el WhatsApp de la tienda con tu mensaje listo. Allí también puedes mandar fotos. Una vez aprobada, tu opinión aparece aquí.', name: 'Nombre', city: 'Ciudad (estado)', product: 'Producto que usaste (opcional)', rating: 'Nota', text: 'Tu opinión', consent: 'Autorizo a Buy Club a publicar mi nombre, ciudad, opinión y las fotos que envíe.', send: 'Enviar por WhatsApp', note: 'Los resultados varían de una persona a otra y dependen de la alimentación, la rutina y el acompañamiento profesional. Las opiniones individuales no garantizan el mismo resultado.', errFields: 'Completa nombre, ciudad y opinión.', errOk: 'Marca la autorización para publicar.', zoom: 'Ampliar foto de ' }
+  };
+  const ft = k => (T[currentLang] || T.pt)[k];
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sec = $('feedbacks-section'), grid = $('fb-grid'), form = $('fb-form'), msg = $('fb-msg'), lb = $('fb-lb');
+
+  function renderCards() {
+    grid.hidden = !FEEDBACKS.length;
+    grid.innerHTML = FEEDBACKS.map(f => `<article class="fb-card">${f.foto ? `<button class="fb-photo" type="button" data-src="${esc(f.foto)}" aria-label="${esc(ft('zoom') + f.nome)}"><img src="${esc(f.foto)}" alt="${esc(f.nome)}" loading="lazy"></button>` : ''}<div class="fb-body"><div class="fb-stars" role="img" aria-label="${f.nota}/5">${'★'.repeat(f.nota)}${'☆'.repeat(5 - f.nota)}</div><p>“${esc(f.texto)}”</p><strong>${esc(f.nome)}</strong><small>${esc([f.cidade, f.data].filter(Boolean).join(' · '))}</small></div></article>`).join('');
+  }
+  function applyText() {
+    document.querySelectorAll('[data-fb-t]').forEach(el => { el.textContent = ft(el.dataset.fbT); });
+    msg.hidden = true;
+    renderCards();
+  }
+
+  const _switchTab = switchTab;
+  switchTab = function (tab) {
+    _switchTab.apply(this, arguments);
+    if (tab !== 'cart') sec.style.display = tab === 'feedbacks' ? 'block' : 'none';
+  };
+  const _setLang = setLang;
+  setLang = function () { _setLang.apply(this, arguments); applyText(); };
+
+  grid.addEventListener('click', e => {
+    const b = e.target.closest('.fb-photo');
+    if (b) { lb.querySelector('img').src = b.dataset.src; lb.hidden = false; }
+  });
+  lb.addEventListener('click', () => { lb.hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.hidden = true; });
+
+  let nota = 5;
+  const stars = [...form.querySelectorAll('.fb-rate button')];
+  const paint = () => stars.forEach(b => { b.classList.toggle('on', +b.dataset.v <= nota); b.setAttribute('aria-pressed', String(+b.dataset.v === nota)); });
+  stars.forEach(b => b.addEventListener('click', () => { nota = +b.dataset.v; paint(); }));
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const v = n => form.elements[n].value.trim();
+    const err = !v('nome') || !v('cidade') || v('texto').length < 10 ? 'errFields' : !form.elements.ok.checked ? 'errOk' : '';
+    msg.hidden = !err;
+    if (err) { msg.textContent = ft(err); return; }
+    const lines = ['*Novo feedback para o site*', '', '*Nome:* ' + v('nome'), '*Cidade:* ' + v('cidade')];
+    if (v('produto')) lines.push('*Produto:* ' + v('produto'));
+    lines.push('*Nota:* ' + nota + ' de 5', '', '*Depoimento:*', v('texto'), '', 'Autorizo a publicação no site. Vou enviar minhas fotos aqui.');
+    window.open(waLink(lines.join('\n'), WA_PHONE), '_blank', 'noopener');
+  });
+
+  paint();
+  applyText();
+  if (window.__openFeedbacksOnLoad) { window.__openFeedbacksOnLoad = false; switchTab('feedbacks'); }
 })();
 </script>
 </body>
